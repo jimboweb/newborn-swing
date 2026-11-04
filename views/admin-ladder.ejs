@@ -49,8 +49,11 @@
 
     .cp-code {
       font-size: 0.72rem; font-weight: 700; color: #888; letter-spacing: 0.06em;
-      min-width: 2.8rem; flex-shrink: 0;
+      width: 3.4rem; flex-shrink: 0; font-family: inherit;
+      border: 1px solid transparent; border-radius: 4px; padding: 0.25rem 0.3rem; background: transparent;
     }
+    .cp-code:hover { border-color: #ddd; }
+    .cp-code:focus { outline: none; border-color: #2980b9; background: #fff; color: #111; }
     .cp-title-input {
       flex: 1; border: 1px solid transparent; border-radius: 4px;
       padding: 0.25rem 0.4rem; font-size: 0.88rem; font-weight: 600; color: #111;
@@ -200,7 +203,7 @@
             <button class="reorder-btn" onclick="moveUp(this)"${i===0?' disabled':''}>▲</button>
             <button class="reorder-btn" onclick="moveDown(this)"${i===total-1?' disabled':''}>▼</button>
           </div>
-          <span class="cp-code">${cp.code}</span>
+          <input class="cp-code" value="${cp.code}" aria-label="Card code" onchange="saveCode(this,${cp.id})">
           <input class="cp-title-input" value="${titleAttr}" onchange="saveTitle(this,${cp.id})">
           ${depthSel}
           <select class="branch-select" onchange="moveBranch(this,${cp.id})">${branchOpts}</select>
@@ -326,6 +329,31 @@
 
     // ── Field saves ──
 
+    async function saveCode(input, id) {
+      const row = document.getElementById(`row-${id}`);
+      const flashEl = document.getElementById(`flash-${row.dataset.branch}`);
+      const code = input.value.trim();
+      flashEl.textContent = '';
+      try {
+        await patch(id, { code });
+        input.value = code;
+        input.defaultValue = code;
+        // Keep the prereq modal's lists current without a reload.
+        const entry = allCheckpoints.find(cp => cp.id === id);
+        if (entry) entry.code = code;
+        document.querySelectorAll('.cp-row').forEach(r => {
+          const prereqs = JSON.parse(r.dataset.prereqs || '[]');
+          const match = prereqs.find(pr => pr.id === id);
+          if (match) { match.code = code; r.dataset.prereqs = JSON.stringify(prereqs); }
+        });
+        flashDot(id, true);
+      } catch (err) {
+        input.value = input.defaultValue;
+        flashEl.textContent = err.message;
+        flashDot(id, false);
+      }
+    }
+
     async function saveTitle(input, id) {
       document.getElementById(`row-${id}`).dataset.title = input.value;
       try { await patch(id, { title: input.value }); flashDot(id, true); }
@@ -396,7 +424,7 @@
           <button class="reorder-btn" onclick="moveUp(this)">▲</button>
           <button class="reorder-btn" onclick="moveDown(this)" disabled>▼</button>
         </div>
-        <span class="cp-code">${escHtml(cp.code)}</span>
+        <input class="cp-code" value="${escHtml(cp.code)}" aria-label="Card code" onchange="saveCode(this,${cp.id})">
         <input class="cp-title-input" value="${titleE}" onchange="saveTitle(this,${cp.id})">
         ${depthSel}
         <select class="branch-select" onchange="moveBranch(this,${cp.id})">${branchOpts}</select>
@@ -466,7 +494,7 @@
     function openPrereqModal(id) {
       const row = document.getElementById(`row-${id}`);
       modalCheckpointId = id;
-      const code = row.querySelector('.cp-code').textContent.trim();
+      const code = row.querySelector('.cp-code').value.trim();
       modalPrereqs = JSON.parse(row.dataset.prereqs || '[]');
       document.getElementById('modal-title').textContent = `Prerequisites for ${code}`;
       document.getElementById('prereq-error').textContent = '';

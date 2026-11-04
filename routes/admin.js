@@ -25,9 +25,58 @@ router.get('/ladder', requireTeacher, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Codes go into URLs and are matched ignoring case everywhere (UPPER(code)),
+// so keep them to the shape every card already has: D2, T0a, D1a.
+const CODE_PATTERN = /^[A-Z]\d+[a-z]?$/;
+
+// "Try it" projects find their card by title ("D2 scratch" — see
+// routes/projects.js), so they're renamed with the card to stay attached.
+// Everything else links to a card by its id and needs no change.
+async function renameCheckpoint(id, newCode) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT code FROM checkpoints WHERE id = $1 FOR UPDATE', [id]);
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return { status: 404, error: 'Checkpoint not found' };
+    }
+    const taken = await client.query(
+      'SELECT 1 FROM checkpoints WHERE UPPER(code) = UPPER($1) AND id <> $2', [newCode, id]
+    );
+    if (taken.rows.length) {
+      await client.query('ROLLBACK');
+      return { status: 409, error: `${newCode} is already used by another card.` };
+    }
+    await client.query('UPDATE checkpoints SET code = $1 WHERE id = $2', [newCode, id]);
+    await client.query(
+      `UPDATE projects SET title = $1 WHERE kind = 'scratch' AND UPPER(title) = UPPER($2)`,
+      [`${newCode} scratch`, `${rows[0].code} scratch`]
+    );
+    await client.query('COMMIT');
+    return { status: 200 };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if (err.code === '23505') return { status: 409, error: `${newCode} is already used by another card.` };
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 router.patch('/ladder/:id', requireTeacher, async (req, res, next) => {
   try {
-    const { title, branch, depth } = req.body;
+    const { code, title, branch, depth } = req.body;
+    if (code !== undefined) {
+      const newCode = String(code).trim();
+      if (!CODE_PATTERN.test(newCode)) {
+        return res.status(400).json({ error: 'A code is a capital letter, a number, and an optional lowercase letter, like D2a.' });
+      }
+      const result = await renameCheckpoint(req.params.id, newCode);
+      if (result.error) return res.status(result.status).json({ error: result.error });
+      return res.json({ ok: true, code: newCode });
+    }
+
     const fields = [];
     const vals   = [];
     if (title  !== undefined) { fields.push(`title = $${vals.push(title)}`); }
