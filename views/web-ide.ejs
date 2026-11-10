@@ -1016,6 +1016,16 @@
       showPreviewNote._t = setTimeout(() => note.classList.remove('visible'), 5000);
     }
 
+    // One attribute's value from a tag's attribute text, read the way a
+    // browser reads it: spaces allowed around the =, the value in double
+    // quotes, single quotes or none, and surrounding spaces in it ignored.
+    // Returns null when the tag doesn't have it (data-src is not src).
+    function attrValue(attrs, name) {
+      const re = new RegExp(`(?:^|[\\s"'])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i');
+      const m = re.exec(attrs);
+      return m ? (m[1] ?? m[2] ?? m[3]).trim() : null;
+    }
+
     function buildPreviewDoc(fileMap, path) {
       path = path || 'index.html';
       previewScriptBlocks = new Map();
@@ -1051,29 +1061,32 @@
 
       // Inline <link rel="stylesheet" href="..."> → <style>
       html = html.replace(/<link\b([^>]*)>/gi, (tag, attrs) => {
-        if (!/rel=["']stylesheet["']/i.test(attrs)) return tag;
-        const m = attrs.match(/href=["']([^"']+)["']/i);
-        if (!m) return '';
-        return (m[1] in fileMap)
-          ? `<style>\n${fileMap[m[1]]}\n</style>`
+        const rel = attrValue(attrs, 'rel');
+        if (!rel || !rel.toLowerCase().split(/\s+/).includes('stylesheet')) return tag;
+        const href = attrValue(attrs, 'href');
+        if (!href) return '';
+        return (href in fileMap)
+          ? `<style>\n${fileMap[href]}\n</style>`
           : '';
       });
 
-      // Inline <script src="..."><\/script> → <script>
-      html = html.replace(/<script\b([^>]*?)><\/script>/gi, (tag, attrs) => {
-        const m = attrs.match(/src=["']([^"']+)["']/i);
-        if (!m) return tag;
-        if (!(m[1] in fileMap)) {
+      // Inline <script src="..."><\/script> → <script>. A browser ignores
+      // anything between the tags when there's a src, so spaces or a line
+      // break there are fine too.
+      html = html.replace(/<script\b([^>]*)>\s*<\/script>/gi, (tag, attrs) => {
+        const src = attrValue(attrs, 'src');
+        if (!src) return tag;
+        if (!(src in fileMap)) {
           // A real browser would log a 404 in developer tools, which
           // students can't open — say so in the console instead. Web
           // addresses (a library from a CDN) aren't project files.
-          if (!/^([a-z][a-z0-9+.-]*:)?\/\//i.test(m[1])) previewMissingScripts.push(m[1]);
+          if (!/^([a-z][a-z0-9+.-]*:)?\/\//i.test(src)) previewMissingScripts.push(src);
           return '';
         }
         // The file's line 1 is the block's line 2 (after the leading \n).
-        const name = m[1].replace(/\s/g, '%20');
-        previewScriptBlocks.set(name, { file: m[1], firstLine: 0 });
-        return `<script>\n${fileMap[m[1]]}\n//# sourceURL=${name}\n<\/script>`;
+        const name = src.replace(/\s/g, '%20');
+        previewScriptBlocks.set(name, { file: src, firstLine: 0 });
+        return `<script>\n${fileMap[src]}\n//# sourceURL=${name}\n<\/script>`;
       });
 
       // Only inject heartbeat when the page has scripts; otherwise a malformed
