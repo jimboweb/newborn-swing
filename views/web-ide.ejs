@@ -122,6 +122,45 @@
     .tab-new:hover { color: #9cdcfe; }
 
     /* ── Main IDE area ── */
+    /* ── Publish bar (briefs/newborn-swing-brief-milestone-1-site-publishing.md) ── */
+    .site-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.3rem 0.75rem;
+      background: #1f2a1f;
+      border-bottom: 1px solid #3e3e3e;
+      font-size: 0.8rem;
+      color: #b5c9b5;
+      flex-shrink: 0;
+    }
+    .site-bar .site-sep { color: #5a6a5a; }
+    .site-bar .site-changed { color: #e2c08d; }
+    .site-bar .site-closed { color: #9e9e9e; }
+    .site-bar .site-error { color: #f44747; }
+    .site-bar a { color: #4fc1ff; }
+    .site-bar .site-address {
+      font-family: monospace;
+      background: #2a2a2a;
+      border: 1px solid #3e3e3e;
+      border-radius: 3px;
+      padding: 0.1rem 0.4rem;
+      color: #d4d4d4;
+      user-select: all;
+    }
+    .site-bar input {
+      font: inherit;
+      font-family: monospace;
+      background: #2a2a2a;
+      color: #d4d4d4;
+      border: 1px solid #3e3e3e;
+      border-radius: 3px;
+      padding: 0.1rem 0.4rem;
+      width: 16rem;
+    }
+    .site-bar .hdr-btn { font-size: 0.78rem; padding: 0.1rem 0.5rem; }
+
     .ide-main {
       display: flex;
       flex: 1;
@@ -505,6 +544,11 @@
     <button class="hdr-btn hdr-btn-run" onclick="refreshPreview()">&#9654; Run</button>
   </header>
 
+  <% if (typeof sitePanel !== 'undefined' && sitePanel) { %>
+  <!-- Publish bar: filled in by renderSiteBar() -->
+  <div class="site-bar" id="site-bar" aria-live="polite">Checking whether this site is published…</div>
+  <% } %>
+
   <!-- Menu data modal (briefs/newborn-swing-menu-data-brief.md) -->
   <% if (menuPublicId) { %>
   <div class="menu-modal-overlay" id="menu-modal-overlay" aria-hidden="true">
@@ -631,6 +675,7 @@
     const menuPublicId   = <%- JSON.stringify(menuPublicId) %>;
     const initialMenuRows = <%- menuJson %>;
     const CAN_EDIT_MENU  = <%= canEditMenu %>;
+    const SITE_PANEL     = <%- JSON.stringify(typeof sitePanel !== 'undefined' ? sitePanel : null) %>; // 'owner' | 'teacher' | null
 
     // ── Runtime state ──
     let files          = initialFiles.map(f => ({ ...f }));
@@ -1422,15 +1467,30 @@
         if (!res.ok) throw new Error('Save failed');
         setSaveIndicator('saved');
         setTimeout(() => setSaveIndicator(''), 2000);
+        scheduleSiteStatusRefresh();
+        return true;
       } catch {
         setSaveIndicator('error');
+        return false;
       }
+    }
+
+    // Save every file that still has an autosave pending, now. Publish calls
+    // this first so the snapshot includes the last few seconds of typing.
+    async function flushAutosaves() {
+      const pending = Object.keys(autosaveTimers).filter(id => autosaveTimers[id]);
+      for (const id of pending) {
+        clearTimeout(autosaveTimers[id]);
+        autosaveTimers[id] = null;
+      }
+      const results = await Promise.all(pending.map(id => models[id] ? saveFile(id) : true));
+      return results.every(Boolean);
     }
 
     function scheduleAutosave(fileId) {
       if (autosaveTimers[fileId]) clearTimeout(autosaveTimers[fileId]);
       setSaveIndicator('saving');
-      autosaveTimers[fileId] = setTimeout(() => saveFile(fileId), 2000);
+      autosaveTimers[fileId] = setTimeout(() => { autosaveTimers[fileId] = null; saveFile(fileId); }, 2000);
     }
 
     // ── Tab management ──
@@ -1508,6 +1568,7 @@
 
       renderTabs();
       switchToFile(newFileData.id);
+      scheduleSiteStatusRefresh();
     }
 
     async function deleteFile(fileId, filePath) {
@@ -1529,7 +1590,170 @@
 
       renderTabs();
       refreshPreview();
+      scheduleSiteStatusRefresh();
     }
+
+    // ── Publishing (briefs/newborn-swing-brief-milestone-1-site-publishing.md) ──
+    // The student's bar: Publish, or "Published 2 days ago" with View site /
+    // Publish again / Unpublish. The teacher's bar on the read-only view:
+    // status, link, Unpublish and a slug field. Status comes from the server,
+    // which compares hashes of the saved files with the published snapshot.
+    let siteStatus = null;
+    let siteBusy = false;
+    let siteMessage = null;      // { kind: 'error' | 'info', text }
+    let showSiteAddress = false; // after a publish, show the address to copy
+    let siteStatusTimer = null;
+
+    function escSite(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function timeAgo(iso) {
+      const secs = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+      const units = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]];
+      for (const [name, size] of units) {
+        const n = Math.floor(secs / size);
+        if (n >= 1) return `${n} ${name}${n === 1 ? '' : 's'} ago`;
+      }
+      return 'just now';
+    }
+
+    function siteFullAddress() {
+      return siteStatus ? location.origin + siteStatus.url : '';
+    }
+
+    function renderSiteBar() {
+      const bar = document.getElementById('site-bar');
+      if (!bar) return;
+      const st = siteStatus;
+      const dis = siteBusy ? ' disabled' : '';
+      const sep = '<span class="site-sep">·</span>';
+      let html = '';
+
+      if (!st) {
+        html = '<span>Checking whether this site is published…</span>';
+      } else if (SITE_PANEL === 'owner') {
+        if (!st.published) {
+          if (st.everPublished) html += '<span class="site-closed">Your site is unpublished.</span> ';
+          html += `<button class="hdr-btn hdr-btn-run" onclick="publishSite()"${dis}>Publish</button>`;
+          if (!st.everPublished) html += ' <span>Put your restaurant website online for anyone to visit.</span>';
+        } else {
+          html += `<span>Published ${escSite(timeAgo(st.publishedAt))}</span>`;
+          if (st.changed) html += ` ${sep} <span class="site-changed">you've made changes since</span>`;
+          html += ` ${sep} <a href="${escSite(st.url)}" target="_blank" rel="noopener">View site</a>`;
+          html += ` ${sep} <button class="hdr-btn" onclick="publishSite()"${dis}>Publish again</button>`;
+          html += ` <button class="hdr-btn" onclick="unpublishSite()"${dis}>Unpublish</button>`;
+          if (showSiteAddress) {
+            html += ` ${sep} <span>Your address:</span> <span class="site-address" id="site-address">${escSite(siteFullAddress())}</span>`;
+            html += ` <button class="hdr-btn" onclick="copySiteAddress()">Copy</button>`;
+          }
+        }
+      } else { // teacher
+        if (!st.everPublished) {
+          html = '<span class="site-closed">Not published yet.</span>';
+        } else {
+          html += st.published
+            ? `<span>Published ${escSite(timeAgo(st.publishedAt))}</span>`
+              + (st.changed ? ` ${sep} <span class="site-changed">changed since</span>` : '')
+              + ` ${sep} <a href="${escSite(st.url)}" target="_blank" rel="noopener">${escSite(siteFullAddress())}</a>`
+              + ` <button class="hdr-btn" onclick="unpublishSite()"${dis}>Unpublish</button>`
+            : `<span class="site-closed">Unpublished ${escSite(timeAgo(st.unpublishedAt))}</span>`;
+          html += ` ${sep} <label for="site-slug-input">Address:</label> /site/<input id="site-slug-input" value="${escSite(st.slug)}" maxlength="40" spellcheck="false">/`;
+          html += ` <button class="hdr-btn" onclick="changeSiteSlug()"${dis}>Change</button>`;
+        }
+      }
+
+      if (siteMessage) {
+        html += ` ${sep} <span class="${siteMessage.kind === 'error' ? 'site-error' : ''}">${escSite(siteMessage.text)}</span>`;
+      }
+      bar.innerHTML = html;
+    }
+
+    async function siteRequest(method, suffix, body) {
+      const res = await fetch(`/projects/${projectId}/site${suffix}`, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
+      return data;
+    }
+
+    async function refreshSiteStatus() {
+      if (!SITE_PANEL) return;
+      try {
+        siteStatus = await siteRequest('GET', '');
+      } catch (err) {
+        siteMessage = { kind: 'error', text: err.message };
+      }
+      renderSiteBar();
+    }
+
+    // Saves come in bursts while typing; check once things settle.
+    function scheduleSiteStatusRefresh() {
+      if (!SITE_PANEL) return;
+      clearTimeout(siteStatusTimer);
+      siteStatusTimer = setTimeout(refreshSiteStatus, 800);
+    }
+
+    async function runSiteAction(action) {
+      siteBusy = true;
+      siteMessage = null;
+      renderSiteBar();
+      try {
+        await action();
+      } catch (err) {
+        siteMessage = { kind: 'error', text: err.message };
+      }
+      siteBusy = false;
+      renderSiteBar();
+    }
+
+    async function publishSite() {
+      let restaurantName;
+      if (!siteStatus || !siteStatus.everPublished) {
+        restaurantName = prompt("What's your restaurant called?\nYour website's address is made from this name.");
+        if (restaurantName === null) return;
+        if (!restaurantName.trim()) return;
+      }
+      await runSiteAction(async () => {
+        if (!(await flushAutosaves())) throw new Error("Couldn't save your latest changes, so nothing was published.");
+        siteStatus = await siteRequest('POST', '/publish', restaurantName ? { restaurantName } : null);
+        showSiteAddress = true;
+      });
+    }
+
+    async function unpublishSite() {
+      const who = SITE_PANEL === 'teacher' ? "this student's" : 'your';
+      if (!confirm(`Unpublish ${who} site? Visitors will see "This restaurant is closed" until it's published again.`)) return;
+      await runSiteAction(async () => {
+        siteStatus = await siteRequest('POST', '/unpublish');
+        showSiteAddress = false;
+      });
+    }
+
+    async function changeSiteSlug() {
+      const input = document.getElementById('site-slug-input');
+      const slug = input ? input.value.trim().toLowerCase() : '';
+      if (!slug || slug === siteStatus.slug) return;
+      await runSiteAction(async () => {
+        siteStatus = await siteRequest('PATCH', '/slug', { slug });
+        siteMessage = { kind: 'info', text: 'Address changed. The old address no longer works.' };
+      });
+    }
+
+    async function copySiteAddress() {
+      try {
+        await navigator.clipboard.writeText(siteFullAddress());
+        siteMessage = { kind: 'info', text: 'Copied!' };
+      } catch {
+        siteMessage = { kind: 'info', text: 'Select the address and copy it.' };
+      }
+      renderSiteBar();
+    }
+
+    refreshSiteStatus();
 
     // ── Menu data (briefs/newborn-swing-menu-data-brief.md) ──
     // dietary is kept as a single comma-separated string while a row is being

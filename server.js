@@ -19,6 +19,10 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Published student sites. Mounted before the session and passport so these
+// public pages never read or create a session (see routes/sites.js).
+app.use('/site', require('./routes/sites'));
+
 app.use(session({
   store: new pgSession({ pool, tableName: 'session' }),
   secret: process.env.SESSION_SECRET,
@@ -27,6 +31,10 @@ app.use(session({
   cookie: {
     maxAge: 30 * 24 * 60 * 60 * 1000,
     secure: process.env.NODE_ENV === 'production',
+    // Not sent with form posts or fetches started by other sites, including
+    // sandboxed published student pages under /site/. Top-level links in,
+    // such as Google sign-in's return to /auth, still carry it.
+    sameSite: 'lax',
   },
 }));
 
@@ -48,6 +56,7 @@ app.use('/sequences', require('./routes/sequences'));
 app.use('/api', require('./routes/api'));
 app.use('/cards', require('./routes/cards'));
 app.use('/projects', require('./routes/projects'));
+app.use('/projects', require('./routes/publish'));
 app.use('/api/progress', require('./routes/progress'));
 app.use('/admin', require('./routes/admin'));
 app.use('/api/upload', require('./routes/upload'));

@@ -290,6 +290,7 @@ router.get('/student/:studentId', requireTeacher, async (req, res, next) => {
     res.render('web-ide', {
       project, filesJson, cardCode: null, readonly: true,
       menuPublicId: project.menu_public_id, menuJson, canEditMenu: false,
+      sitePanel: 'teacher',
     });
   } catch (err) { next(err); }
 });
@@ -320,6 +321,7 @@ router.get('/student/:studentId/scratch/:code', requireTeacher, async (req, res,
     res.render('web-ide', {
       project, filesJson, cardCode: null, readonly: true,
       menuPublicId: menuProject ? menuProject.menu_public_id : null, menuJson, canEditMenu: false,
+      sitePanel: null,
     });
   } catch (err) { next(err); }
 });
@@ -346,6 +348,8 @@ router.get('/:id', requireAuth, requireProjectOwner, async (req, res, next) => {
       menuPublicId: menuProject ? menuProject.menu_public_id : null,
       menuJson,
       canEditMenu: !!menuProject,
+      // Publish controls (routes/publish.js): restaurant projects only.
+      sitePanel: req.project.kind === 'restaurant' ? 'owner' : null,
     });
   } catch (err) {
     next(err);
