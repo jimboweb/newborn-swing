@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200">
+  <rect width="600" height="200" rx="12" fill="#f6f0e3"/>
+  <rect x="38" y="34" width="96" height="132" rx="6" fill="#1b3a6b"/>
+  <rect x="52" y="48" width="68" height="46" rx="4" fill="#9db7d8"/>
+  <circle cx="118" cy="124" r="6" fill="#e8c77a"/>
+  <text x="172" y="96" font-family="Verdana, Geneva, sans-serif" font-size="46" font-weight="bold" fill="#1b3a6b">BLUE DOOR</text>
+  <text x="174" y="140" font-family="Verdana, Geneva, sans-serif" font-size="28" letter-spacing="10" fill="#7a6a4f">DINER</text>
+</svg>
