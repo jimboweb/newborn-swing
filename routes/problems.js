@@ -7,15 +7,18 @@ router.get('/new', requireTeacher, (req, res) => {
   res.render('problem-form', { user: req.user, problem: null, testCases: [] });
 });
 
+// 'open_spec' problems have only a prompt: no reference solution, function
+// name or parameters — each student's spec declares its own.
 function parseSpecFields(body) {
-  const mode = body.mode === 'spec' ? 'spec' : 'standard';
+  const mode = ['spec', 'open_spec'].includes(body.mode) ? body.mode : 'standard';
+  const anySpec = mode !== 'standard';
   const minExamples = body.min_examples && body.min_examples.trim() !== '' ? parseInt(body.min_examples, 10) : null;
   const paramNames = (body.param_names || '').split(',').map(s => s.trim()).filter(Boolean);
   return {
     mode,
     reference_solution: mode === 'spec' ? (body.reference_solution || '') : null,
-    min_examples: mode === 'spec' ? minExamples : null,
-    require_teacher_approval: mode === 'spec' && body.require_teacher_approval === 'on',
+    min_examples: anySpec ? minExamples : null,
+    require_teacher_approval: anySpec && body.require_teacher_approval === 'on',
     function_name: mode === 'spec' ? (body.function_name || '').trim() : null,
     param_names: mode === 'spec' ? paramNames : [],
   };
@@ -260,6 +263,7 @@ router.get('/:id', requireAuth, async (req, res, next) => {
     const result = await pool.query('SELECT * FROM problems WHERE id = $1', [req.params.id]);
     if (!result.rows.length) return res.status(404).send('Problem not found');
     if (result.rows[0].mode === 'spec') return res.redirect(`/spec/problems/${req.params.id}`);
+    if (result.rows[0].mode === 'open_spec') return res.redirect(`/open-spec/problems/${req.params.id}`);
     res.render('ide', { user: req.user, problem: result.rows[0] });
   } catch (err) {
     next(err);

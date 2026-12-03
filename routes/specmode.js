@@ -2,87 +2,11 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { requireAuth, requireTeacher } = require('../middleware/auth');
-const {
-  checkTestCase, formatArgs, formatPyLiteral, isTaggedDict, DICT_TAG, DEFAULT_TIMEOUT_MS,
-} = require('../lib/specRunner');
+const { checkTestCase, formatArgs, formatPyLiteral, DEFAULT_TIMEOUT_MS } = require('../lib/specRunner');
+const { coerceValue } = require('../lib/specValues');
+const { generateRound } = require('../lib/pairing');
 
 // ── Helpers ──────────────────────────────────────────────────────────────
-
-// Best-effort text -> JS value coercion for the structured spec form, so
-// students never type Python/JSON syntax (see brief's "boilerplate risk").
-// A list/dict value never reaches this as hand-typed text either — the
-// value editor in spec-hub.ejs folds its rows into real JSON (a leading
-// `[` or `{`) right before the form submits, and that's the one case
-// below that IS syntax, just never syntax a student had to write.
-// Rewrites a Python list/dict literal as JSON: single-quoted strings become
-// double-quoted, and bare True/False/None become true/false/null. Students
-// type Python, so [True, None] or {'a': 1} must parse the same as their JSON
-// spellings. Words inside strings are left alone.
-function pyLiteralToJson(s) {
-  let out = '';
-  let i = 0;
-  while (i < s.length) {
-    const ch = s[i];
-    if (ch === '"' || ch === "'") {
-      let str = '';
-      i++;
-      while (i < s.length && s[i] !== ch) {
-        if (s[i] === '\\' && i + 1 < s.length) { str += s[i] + s[i + 1]; i += 2; continue; }
-        str += s[i++];
-      }
-      i++; // closing quote
-      // Re-quote with double quotes: unescape \' and escape bare ".
-      out += '"' + str.replace(/\\'/g, "'").replace(/(^|[^\\])"/g, '$1\\"') + '"';
-      continue;
-    }
-    const word = /^[A-Za-z_]\w*/.exec(s.slice(i));
-    if (word) {
-      const w = word[0];
-      out += w === 'True' ? 'true' : w === 'False' ? 'false' : w === 'None' ? 'null' : w;
-      i += w.length;
-      continue;
-    }
-    out += ch;
-    i++;
-  }
-  return out;
-}
-
-function coerceValue(raw) {
-  if (raw === undefined || raw === null) return null;
-  const s = String(raw).trim();
-  if (s === '') return null;
-  // Accept both the Python spelling students write and the JSON spelling.
-  if (s === 'True' || s === 'true') return true;
-  if (s === 'False' || s === 'false') return false;
-  if (s === 'None' || s === 'null') return null;
-  if (/^-?\d+$/.test(s)) return parseInt(s, 10);
-  if (/^-?\d+\.\d+$/.test(s)) return parseFloat(s);
-  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
-    return s.slice(1, -1);
-  }
-  if ((s.startsWith('[') && s.endsWith(']')) || (s.startsWith('{') && s.endsWith('}'))) {
-    try { return toStoredValue(JSON.parse(s)); } catch { /* maybe Python syntax — try that next */ }
-    try { return toStoredValue(JSON.parse(pyLiteralToJson(s))); } catch { /* not a literal — fall through as a bare string */ }
-  }
-  return s;
-}
-
-// Every dict is stored as ordered [key, value] pairs (see DICT_TAG in
-// lib/specRunner.js) so integer keys and entry order survive JSONB. The
-// value editor already sends that shape; a dict typed as JSON text into a
-// plain Value box arrives as an ordinary object and is converted here.
-function toStoredValue(v) {
-  if (Array.isArray(v)) return v.map(toStoredValue);
-  if (v && typeof v === 'object') {
-    if (isTaggedDict(v)) {
-      const pairs = v[DICT_TAG].filter(p => Array.isArray(p) && p.length === 2);
-      return { [DICT_TAG]: pairs.map(([k, val]) => [toStoredValue(k), toStoredValue(val)]) };
-    }
-    return { [DICT_TAG]: Object.entries(v).map(([k, val]) => [k, toStoredValue(val)]) };
-  }
-  return v;
-}
 
 // Read-only doctest-style docstring shown to the implementer — generated
 // from structured data, never hand-typed Python syntax. 'raises' cases are
@@ -413,54 +337,7 @@ router.post('/problems/:id/pairings/generate', requireTeacher, async (req, res, 
     const shared = await pool.query(
       `SELECT student_id FROM specs WHERE problem_id = $1 AND status = 'shared'`, [problem.id]
     );
-    const authors = shared.rows.map(r => r.student_id);
-    const prior = await pool.query(
-      `SELECT spec_author_id, implementer_id FROM pairings WHERE problem_id = $1`, [problem.id]
-    );
-    // A round only hands out work to students who don't have an assignment
-    // yet — anyone paired in an earlier round keeps the spec they were given.
-    const alreadyAssigned = new Set(prior.rows.map(r => r.implementer_id));
-    const newcomers = authors.filter(id => !alreadyAssigned.has(id));
-
-    if (authors.length >= 2 && newcomers.length) {
-      for (let i = newcomers.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [newcomers[i], newcomers[j]] = [newcomers[j], newcomers[i]];
-      }
-      const pairs = [];
-      if (newcomers.length >= 2) {
-        // Round-robin among the newcomers only: each implements the next
-        // newcomer's spec, so every new spec gets exactly one implementer.
-        // Directed pairings only — see brief's "out of scope:
-        // reciprocal-pairing UI shortcut."
-        for (let i = 0; i < newcomers.length; i++) {
-          pairs.push({ author: newcomers[i], implementer: newcomers[(i + 1) % newcomers.length] });
-        }
-      } else {
-        // A lone newcomer can't be cycled, so they get an existing spec —
-        // whichever has been handed out the fewest times, ties broken randomly.
-        const implementer = newcomers[0];
-        const timesUsed = new Map(authors.map(id => [id, 0]));
-        for (const r of prior.rows) {
-          if (timesUsed.has(r.spec_author_id)) timesUsed.set(r.spec_author_id, timesUsed.get(r.spec_author_id) + 1);
-        }
-        const candidates = authors.filter(id => id !== implementer);
-        const fewest = Math.min(...candidates.map(id => timesUsed.get(id)));
-        const leastUsed = candidates.filter(id => timesUsed.get(id) === fewest);
-        pairs.push({ author: leastUsed[Math.floor(Math.random() * leastUsed.length)], implementer });
-      }
-
-      const roundResult = await pool.query(
-        `SELECT COALESCE(MAX(round), 0) + 1 AS next_round FROM pairings WHERE problem_id = $1`, [problem.id]
-      );
-      const round = roundResult.rows[0].next_round;
-      for (const { author, implementer } of pairs) {
-        await pool.query(
-          `INSERT INTO pairings (problem_id, round, spec_author_id, implementer_id) VALUES ($1, $2, $3, $4)`,
-          [problem.id, round, author, implementer]
-        );
-      }
-    }
+    await generateRound(problem.id, shared.rows.map(r => r.student_id));
     res.redirect(`/spec/problems/${problem.id}/review`);
   } catch (err) { next(err); }
 });

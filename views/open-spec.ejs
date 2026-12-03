@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= problem.title %> — Open Spec</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: sans-serif; max-width: 860px; margin: 0 auto 3rem; padding: 0 1rem; color: #222; }
+    nav { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; margin-bottom: 1rem; }
+    nav h1 { font-size: 1.1rem; }
+    nav a { color: #555; text-decoration: none; font-size: 0.85rem; }
+    h2 { font-size: 1.3rem; margin-bottom: 0.25rem; }
+    h4 { font-size: 0.92rem; margin: 1.25rem 0 0.5rem; }
+    .desc { color: #555; margin-bottom: 1.5rem; white-space: pre-wrap; }
+    .msg { background: #eff6ff; border: 1px solid #93c5fd; color: #1e3a8a; border-radius: 5px; padding: 0.6rem 0.9rem; margin-bottom: 1.25rem; font-size: 0.9rem; }
+    section { border: 1px solid #e0e0e0; border-radius: 8px; padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; background: #fff; }
+    section h3 { font-size: 1.05rem; margin-bottom: 1rem; }
+    .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; font-weight: 700; margin-bottom: 1rem; background: #f0f0f0; color: #555; }
+    .badge-drafting { background: #fee2e2; color: #991b1b; }
+    .badge-awaiting_approval, .badge-in_questions, .badge-locked, .badge-implementing { background: #fef3c7; color: #92400e; }
+    .badge-released, .badge-submitted, .badge-checked { background: #d1fae5; color: #065f46; }
+    .feedback-list { list-style: none; padding: 0; margin: 0 0 1rem; }
+    .feedback-list li { padding: 0.5rem 0.75rem; border-radius: 5px; margin-bottom: 0.4rem; font-size: 0.85rem; }
+    .feedback-pass { background: #ecfdf5; color: #065f46; font-family: monospace; }
+    .feedback-fail { background: #fef2f2; color: #991b1b; font-family: monospace; }
+    .problem-list li { background: #fef2f2; color: #991b1b; }
+    .teacher-comment { background: #fff7ed; border: 1px solid #fdba74; border-radius: 5px; padding: 0.6rem 0.9rem; font-size: 0.88rem; color: #9a3412; margin-bottom: 1rem; white-space: pre-wrap; }
+    label { display: block; font-weight: 600; margin-bottom: 0.3rem; font-size: 0.88rem; }
+    .hint { font-weight: 400; color: #888; }
+    textarea, input[type=text] { width: 100%; padding: 0.5rem 0.6rem; border: 1px solid #ccc; border-radius: 4px; font-size: 0.9rem; font-family: inherit; }
+    .mono { font-family: monospace; }
+    .field { margin-bottom: 1rem; }
+    .param-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.4rem; }
+    .param-row input { font-family: monospace; }
+    .param-row .param-type { flex: 0 0 38%; }
+    .case-row { border: 1px solid #ddd; border-radius: 6px; padding: 0.85rem 1rem; margin-bottom: 0.6rem; }
+    .case-row-head { display: flex; justify-content: space-between; margin-bottom: 0.5rem; }
+    .case-row-head span { font-weight: 600; font-size: 0.85rem; color: #444; }
+    .remove-btn { background: none; border: none; color: #c0392b; cursor: pointer; font-size: 0.82rem; }
+    .param-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.6rem; margin-bottom: 0.6rem; }
+    .param-grid label { font-size: 0.78rem; font-weight: 500; color: #666; font-family: monospace; }
+    .param-grid input { font-family: monospace; font-size: 0.85rem; }
+    .param-grid:empty::before { content: '(no arguments)'; color: #999; font-size: 0.8rem; font-style: italic; }
+    .expect-row { display: flex; align-items: flex-start; gap: 1.25rem; font-size: 0.85rem; flex-wrap: wrap; }
+    .expect-row label { display: flex; align-items: center; gap: 0.35rem; font-weight: 400; margin: 0; white-space: nowrap; }
+    .expect-row input[type=text] { width: 160px; font-family: monospace; }
+    .add-btn { background: none; border: 1px dashed #aaa; color: #555; padding: 0.4rem 0.9rem; border-radius: 4px; cursor: pointer; font-size: 0.85rem; margin: 0.25rem 0 1.25rem; }
+    .btn { display: inline-block; padding: 0.5rem 1.2rem; border-radius: 4px; font-size: 0.9rem; cursor: pointer; border: none; margin-right: 0.4rem; }
+    .btn:disabled { background: #aaa; cursor: default; }
+    .btn-primary { background: #2980b9; color: #fff; }
+    .btn-secondary { background: #e5e7eb; color: #222; }
+    .btn-go { background: #059669; color: #fff; }
+    .btn-small { padding: 0.25rem 0.6rem; font-size: 0.78rem; }
+    pre.docstring { background: #1e1e1e; color: #d4d4d4; padding: 1rem 1.25rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; margin: 0 0 1rem; }
+    pre.code { background: #f7f7f7; border: 1px solid #e5e5e5; border-radius: 4px; padding: 0.75rem 1rem; font-size: 0.82rem; overflow-x: auto; margin: 0 0 1rem; }
+    .placeholder { color: #888; font-style: italic; padding: 0.5rem 0; }
+    .muted { color: #888; font-size: 0.82rem; }
+    .question { border-left: 3px solid #cbd5e1; padding: 0.4rem 0.75rem; margin-bottom: 0.6rem; font-size: 0.88rem; }
+    .question.open { border-left-color: #f59e0b; }
+    .question .q-body { white-space: pre-wrap; margin: 0.2rem 0 0.4rem; }
+    .question form { display: inline; }
+    .resolution { font-size: 0.78rem; font-weight: 700; color: #065f46; }
+    .editor { height: 380px; border: 1px solid #ccc; border-radius: 4px; margin-bottom: 0.75rem; }
+    .check-row { border: 1px solid #fecaca; border-radius: 6px; padding: 0.6rem 0.8rem; margin-bottom: 0.6rem; font-size: 0.85rem; }
+    .check-row .fail-msg { font-family: monospace; color: #991b1b; margin-bottom: 0.4rem; }
+    .kind-choice { display: flex; gap: 1rem; margin-bottom: 0.4rem; }
+    .kind-choice label { display: flex; gap: 0.3rem; align-items: center; font-weight: 400; margin: 0; }
+    .general-row { display: flex; gap: 0.5rem; margin-bottom: 0.4rem; }
+    .general-row select { flex: 0 0 auto; }
+    .mark { font-size: 0.85rem; padding: 0.3rem 0; }
+    .mark strong { text-transform: capitalize; }
+    .impl-block { border-top: 1px solid #eee; padding-top: 1rem; margin-top: 1rem; }
+  </style>
+  <%- include('partials/value-editor-style') %>
+</head>
+<body>
+  <nav>
+    <h1>Newborn Swing</h1>
+    <span><a href="/dashboard">&#8592; Dashboard</a> &nbsp;|&nbsp; <%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <h2><%= problem.title %></h2>
+  <div class="desc"><%= problem.description %></div>
+  <% if (msg) { %><div class="msg"><%= msg %></div><% } %>
+
+  <%
+    // One test result list, used for both the implementer and the author.
+    function resultList(tr) {
+      if (!tr) return '';
+      let html = `<p style="font-size:0.88rem;margin-bottom:0.5rem"><strong>${tr.passed} / ${tr.total}</strong> examples pass</p><ul class="feedback-list">`;
+      for (const d of tr.details) {
+        html += `<li class="${d.passed ? 'feedback-pass' : 'feedback-fail'}">${d.passed ? '✓' : '✗'} ${escapeFn(d.message || 'Example ' + (d.ord + 1) + ' passed')}</li>`;
+      }
+      return html + '</ul>';
+    }
+    function markLines(marks) {
+      return marks.map(m => `<div class="mark"><strong>${m.example_ord === null ? 'General' : 'Example ' + (m.example_ord + 1)}:</strong> ${KIND_LABELS[m.kind]}${m.note ? ' — ' + escapeFn(m.note) : ''}</div>`).join('');
+    }
+    function escapeFn(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    const RESOLUTION_LABELS = { spec_updated: 'spec updated', already_in_spec: 'already in the spec' };
+  %>
+
+  <!-- ── My spec ─────────────────────────────────────────────────────── -->
+  <section>
+    <h3>Your spec</h3>
+    <% const spec = mySpec && mySpec.spec; %>
+    <% if (!spec) { %>
+      <span class="badge">not started</span>
+    <% } else if (mySpec.locked) { %>
+      <span class="badge badge-locked">locked</span>
+      <p class="muted" style="margin-bottom:0.75rem">Your partner has started implementing, so your spec can't change any more.</p>
+    <% } else { %>
+      <span class="badge badge-<%= spec.status %>"><%= mySpec.paired ? 'in questions' : STATUS_LABELS[spec.status] || spec.status %></span>
+      <% if (spec.version_no) { %><span class="muted">&nbsp;version <%= spec.version_no %></span><% } %>
+    <% } %>
+
+    <% if (spec && spec.teacher_comment && spec.status === 'drafting') { %>
+      <div class="teacher-comment"><strong>Teacher feedback:</strong><br><%= spec.teacher_comment %></div>
+    <% } %>
+
+    <% if (mySpec && mySpec.problems && mySpec.problems.length && !mySpec.locked) { %>
+      <p style="font-size:0.85rem;margin-bottom:0.4rem"><strong>Fix these before your spec can go to a partner:</strong></p>
+      <ul class="feedback-list problem-list">
+        <% mySpec.problems.forEach(p => { %><li><%= p %></li><% }) %>
+      </ul>
+    <% } %>
+
+    <% if (mySpec && mySpec.locked) { %>
+      <pre class="docstring"><%= renderSpec(mySpec.snapshot) %></pre>
+    <% } else { %>
+      <datalist id="type-options">
+        <% ['int', 'float', 'str', 'bool', 'None', 'list[int]', 'list[float]', 'list[str]', 'list[bool]', 'dict[str, int]', 'dict[str, str]', 'dict[str, float]'].forEach(t => { %>
+          <option value="<%= t %>">
+        <% }) %>
+      </datalist>
+      <form method="POST" action="/open-spec/problems/<%= problem.id %>/spec" id="spec-form">
+        <div class="field">
+          <label for="function_name">Function name</label>
+          <input type="text" id="function_name" name="function_name" class="mono" placeholder="e.g. calculate_change">
+        </div>
+
+        <label>Parameters <span class="hint">(name and type, in order — pick a type or type your own)</span></label>
+        <div id="params"></div>
+        <button type="button" class="add-btn" id="add-param">+ Add parameter</button>
+
+        <div class="field">
+          <label for="return_type">Return type</label>
+          <input type="text" id="return_type" name="return_type" class="mono" list="type-options" placeholder="e.g. float" style="max-width:240px">
+        </div>
+
+        <div class="field">
+          <label for="purpose">Purpose <span class="hint">(one line)</span></label>
+          <input type="text" id="purpose" name="purpose" placeholder="e.g. Returns the change owed when paying price with payment.">
+        </div>
+
+        <div class="field">
+          <label for="raises">Raises an error when… <span class="hint">(one condition per line, in plain English; leave blank if never)</span></label>
+          <textarea id="raises" name="raises" rows="2" placeholder="e.g. payment is less than price"></textarea>
+        </div>
+
+        <label>Examples <span class="hint">(minimum <%= problem.min_examples || 1 %>)</span></label>
+        <div id="cases"></div>
+        <button type="button" class="add-btn" id="add-case">+ Add example</button>
+
+        <div>
+          <% if (mySpec && mySpec.paired) { %>
+            <button type="submit" name="action" value="save" class="btn btn-primary">Save changes</button>
+          <% } else { %>
+            <button type="submit" name="action" value="save" class="btn btn-secondary">Save draft</button>
+            <button type="submit" name="action" value="release" class="btn btn-primary">Save and release</button>
+          <% } %>
+        </div>
+      </form>
+    <% } %>
+
+    <% if (mySpec && mySpec.questions.length) { %>
+      <h4>Questions from your partner</h4>
+      <% if (!mySpec.locked) { %>
+        <p class="muted" style="margin-bottom:0.6rem">Answer a question by editing and saving your spec, then mark it “spec updated”. If the answer is already in the spec, mark it “already in the spec”.</p>
+      <% } %>
+      <% mySpec.questions.forEach(q => { %>
+        <div class="question <%= q.resolution ? '' : 'open' %>">
+          <span class="muted"><%= q.asker_name %> asked:</span>
+          <div class="q-body"><%= q.body %></div>
+          <% if (q.resolution) { %>
+            <span class="resolution">✓ <%= RESOLUTION_LABELS[q.resolution] %><%= q.answered_version_no ? ` (version ${q.answered_version_no})` : '' %></span>
+          <% } else if (mySpec.locked) { %>
+            <span class="muted">Not answered before the spec was locked.</span>
+          <% } else { %>
+            <form method="POST" action="/open-spec/questions/<%= q.id %>/resolve">
+              <button type="submit" name="resolution" value="spec_updated" class="btn btn-secondary btn-small">Spec updated</button>
+              <button type="submit" name="resolution" value="already_in_spec" class="btn btn-secondary btn-small">Already in the spec</button>
+            </form>
+          <% } %>
+        </div>
+      <% }) %>
+    <% } %>
+
+    <% if (mySpec) { mySpec.implementations.forEach(im => { %>
+      <div class="impl-block">
+        <h4><%= im.implementer_name %> is implementing your spec
+          <span class="badge badge-<%= im.status %>" style="margin:0 0 0 0.4rem"><%= STATUS_LABELS[im.status] %></span></h4>
+        <% if (im.locked_at && !im.submitted_at) { %>
+          <p class="muted">Locked at version <%= im.locked_version_no %>. You can check their work once they submit.</p>
+        <% } else if (im.submitted_at) { %>
+          <p class="muted" style="margin-bottom:0.5rem">Their code, written against version <%= im.locked_version_no %> of your spec:</p>
+          <pre class="code"><%= im.code_text %></pre>
+          <%- resultList(im.test_result) %>
+
+          <form method="POST" action="/open-spec/implementations/<%= im.id %>/check">
+            <h4>Your check</h4>
+            <p class="muted" style="margin-bottom:0.6rem">For each failing example, decide whose problem it is. A <strong>spec problem</strong> means your spec was unclear, missed a case, or had a wrong expected value. You can't add examples now.</p>
+            <% const failing = (im.test_result ? im.test_result.details : []).filter(d => !d.passed); %>
+            <% if (!failing.length) { %><p class="muted" style="margin-bottom:0.6rem">Every example passes.</p><% } %>
+            <% failing.forEach(d => { const prior = im.marks.find(m => m.example_ord === d.ord); %>
+              <div class="check-row">
+                <div class="fail-msg">Example <%= d.ord + 1 %>: <%= d.message %></div>
+                <div class="kind-choice">
+                  <label><input type="radio" name="kind_<%= d.ord %>" value="spec_problem" required <%= prior && prior.kind === 'spec_problem' ? 'checked' : '' %>> Spec problem</label>
+                  <label><input type="radio" name="kind_<%= d.ord %>" value="implementation_problem" <%= prior && prior.kind === 'implementation_problem' ? 'checked' : '' %>> Implementation problem</label>
+                </div>
+                <input type="text" name="note_<%= d.ord %>" placeholder="Note (optional)" value="<%= prior && prior.note ? prior.note : '' %>">
+              </div>
+            <% }) %>
+
+            <label style="margin-top:0.75rem">Other problems <span class="hint">(optional — anything not tied to one example)</span></label>
+            <div class="general-rows">
+              <% [...im.marks.filter(m => m.example_ord === null), { kind: '', note: '' }].forEach(m => { %>
+                <div class="general-row">
+                  <select name="general_kind">
+                    <option value="">— kind —</option>
+                    <option value="spec_problem" <%= m.kind === 'spec_problem' ? 'selected' : '' %>>Spec problem</option>
+                    <option value="implementation_problem" <%= m.kind === 'implementation_problem' ? 'selected' : '' %>>Implementation problem</option>
+                  </select>
+                  <input type="text" name="general_note" placeholder="What's the problem?" value="<%= m.note || '' %>">
+                </div>
+              <% }) %>
+            </div>
+            <button type="button" class="add-btn add-general">+ Add another</button>
+            <div><button type="submit" class="btn btn-primary"><%= im.checked_at ? 'Update check' : 'Save check' %></button></div>
+          </form>
+        <% } else { %>
+          <p class="muted">They're reading your spec and may ask questions.</p>
+        <% } %>
+      </div>
+    <% }) } %>
+  </section>
+
+  <!-- ── My assignments ──────────────────────────────────────────────── -->
+  <section>
+    <h3>Your assignment</h3>
+    <% if (!assignments.length) { %>
+      <p class="placeholder">Waiting on a partner's spec — check back after your teacher generates a round.</p>
+    <% } %>
+    <% assignments.forEach((a, ai) => { const im = a.impl; %>
+      <div class="<%= ai ? 'impl-block' : '' %>">
+        <p style="margin-bottom:0.5rem;font-size:0.9rem">
+          Implementing <strong><%= im.author_name %></strong>'s spec, version <%= a.versionNo %>
+          <span class="badge badge-<%= a.status %>" style="margin:0 0 0 0.4rem"><%= STATUS_LABELS[a.status] %></span>
+        </p>
+        <pre class="docstring"><%= a.rendered %></pre>
+
+        <% if (a.questions.length) { %>
+          <h4>Questions</h4>
+          <% a.questions.forEach(q => { %>
+            <div class="question <%= q.resolution ? '' : 'open' %>">
+              <span class="muted"><%= q.asker_name %> asked:</span>
+              <div class="q-body"><%= q.body %></div>
+              <% if (q.resolution) { %>
+                <span class="resolution">✓ <%= RESOLUTION_LABELS[q.resolution] %><%= q.answered_version_no ? ` (version ${q.answered_version_no})` : '' %></span>
+              <% } else { %>
+                <span class="muted">Waiting for <%= im.author_name %> to answer in the spec.</span>
+              <% } %>
+            </div>
+          <% }) %>
+        <% } %>
+
+        <% if (!im.locked_at) { %>
+          <form method="POST" action="/open-spec/implementations/<%= im.id %>/questions" style="margin-bottom:1rem">
+            <label for="q-<%= im.id %>">Ask a question about the spec</label>
+            <textarea id="q-<%= im.id %>" name="body" rows="2" placeholder="e.g. What should it return if the list is empty?"></textarea>
+            <button type="submit" class="btn btn-secondary btn-small" style="margin-top:0.4rem">Ask</button>
+          </form>
+
+          <% if (a.problems.length) { %>
+            <p class="muted" style="margin-bottom:0.5rem"><%= im.author_name %>'s latest edit left problems in the spec, so you can't start yet.</p>
+          <% } %>
+          <form method="POST" action="/open-spec/implementations/<%= im.id %>/lock"
+                onsubmit="return confirm('Lock the spec at version <%= a.versionNo %>? After this, no more questions or edits.')">
+            <button type="submit" class="btn btn-go" <%= a.problems.length ? 'disabled' : '' %>>Start implementing</button>
+            <span class="muted">Locks the spec — no more questions or edits after this.</span>
+          </form>
+        <% } else if (!im.submitted_at) { %>
+          <%- resultList(im.test_result) %>
+          <form method="POST" action="/open-spec/implementations/<%= im.id %>/code" class="code-form">
+            <div class="editor" data-code="<%= scriptJson(im.code_text || a.starter) %>"></div>
+            <input type="hidden" name="code_text" value="<%= im.code_text || a.starter %>">
+            <button type="submit" name="action" value="run" class="btn btn-primary">▶ Run tests</button>
+            <button type="submit" name="action" value="submit" class="btn btn-go"
+                    onclick="return confirm('Submit to <%= im.author_name %> for checking? You can’t change it after this.')">✓ Submit</button>
+          </form>
+        <% } else { %>
+          <h4>Your submitted code</h4>
+          <pre class="code"><%= im.code_text %></pre>
+          <%- resultList(im.test_result) %>
+          <% if (im.checked_at) { %>
+            <h4><%= im.author_name %>'s check</h4>
+            <% if (a.marks.length) { %><%- markLines(a.marks) %><% } else { %><p class="muted">No problems marked.</p><% } %>
+          <% } else { %>
+            <p class="muted">Waiting for <%= im.author_name %> to check it.</p>
+          <% } %>
+        <% } %>
+      </div>
+    <% }) %>
+  </section>
+
+  <%- include('partials/value-editor-script') %>
+  <script>
+    // ── Spec form ──────────────────────────────────────────────────────
+    // Parameters and example arguments line up by position: argument j of
+    // every example belongs to parameter j, so adding or removing a
+    // parameter adds or removes that argument in every example, and renaming
+    // one only relabels it. lib/openSpec.js's snapshotFromForm() reads the
+    // same layout back.
+    const specForm = document.getElementById('spec-form');
+    if (specForm) {
+      const initial = <%- scriptJson(mySpec && mySpec.snapshot ? mySpec.snapshot : null) %>;
+      const paramsBox = document.getElementById('params');
+      const casesBox = document.getElementById('cases');
+      const paramRows = () => [...paramsBox.querySelectorAll('.param-row')];
+      const caseRows = () => [...casesBox.querySelectorAll('.case-row')];
+
+      function argSlot(value) {
+        const slot = document.createElement('div');
+        slot.className = 'arg-slot';
+        slot.append(document.createElement('label'), createValueEditor('arg', value ?? ''));
+        return slot;
+      }
+
+      // Example headings, radio names (unique per row, contiguous so the
+      // server lines them up) and argument labels, from the current DOM.
+      function relabel() {
+        const names = paramRows().map((r, j) => r.querySelector('.param-name').value.trim() || `argument ${j + 1}`);
+        caseRows().forEach((row, i) => {
+          row.querySelector('.case-row-head span').textContent = `Example ${i + 1}`;
+          row.querySelectorAll('input[type=radio]').forEach(r => { r.name = `expect_type_${i}`; });
+          row.querySelectorAll('.arg-slot').forEach((slot, j) => { slot.querySelector('label').textContent = names[j]; });
+        });
+      }
+
+      function addParam(name = '', type = '') {
+        const row = document.createElement('div');
+        row.className = 'param-row';
+        row.innerHTML = `
+          <input type="text" class="param-name" name="param_name" placeholder="name, e.g. price">
+          <input type="text" class="param-type" name="param_type" list="type-options" placeholder="type, e.g. float">
+          <button type="button" class="remove-btn">Remove</button>`;
+        row.querySelector('.param-name').value = name;
+        row.querySelector('.param-type').value = type;
+        row.querySelector('.param-name').addEventListener('input', relabel);
+        row.querySelector('.remove-btn').addEventListener('click', () => {
+          const j = paramRows().indexOf(row);
+          caseRows().forEach(c => c.querySelectorAll('.arg-slot')[j]?.remove());
+          row.remove();
+          relabel();
+        });
+        paramsBox.appendChild(row);
+        caseRows().forEach(c => c.querySelector('.param-grid').appendChild(argSlot('')));
+        relabel();
+      }
+
+      function addCase(args = [], expectType = 'returns', expectedValue = '') {
+        const div = document.createElement('div');
+        div.className = 'case-row';
+        div.innerHTML = `
+          <div class="case-row-head">
+            <span>Example</span>
+            <button type="button" class="remove-btn">Remove</button>
+          </div>
+          <input type="hidden" name="case_row" value="1">
+          <div class="param-grid"></div>
+          <div class="expect-row">
+            <label><input type="radio" value="returns" ${expectType !== 'raises' ? 'checked' : ''}> Returns:</label>
+            <span class="expected-value-slot"></span>
+            <label><input type="radio" value="raises" ${expectType === 'raises' ? 'checked' : ''}> Raises an error</label>
+          </div>`;
+        div.querySelector('.remove-btn').addEventListener('click', () => { div.remove(); relabel(); });
+        const grid = div.querySelector('.param-grid');
+        paramRows().forEach((_, j) => grid.appendChild(argSlot(args[j])));
+
+        const expectedEditor = createValueEditor('expected_value', expectedValue ?? '');
+        expectedEditor.hidden = expectType === 'raises';
+        div.querySelector('.expected-value-slot').replaceWith(expectedEditor);
+        div.querySelectorAll('input[type=radio]').forEach(r => {
+          r.addEventListener('change', () => {
+            expectedEditor.hidden = div.querySelector('input[type=radio][value=raises]').checked;
+          });
+        });
+        casesBox.appendChild(div);
+        relabel();
+      }
+
+      document.getElementById('add-param').addEventListener('click', () => addParam());
+      document.getElementById('add-case').addEventListener('click', () => addCase());
+
+      if (initial) {
+        document.getElementById('function_name').value = initial.function_name || '';
+        document.getElementById('return_type').value = initial.return_type || '';
+        document.getElementById('purpose').value = initial.purpose || '';
+        document.getElementById('raises').value = (initial.raises || []).join('\n');
+        (initial.params || []).forEach(p => addParam(p.name, p.type));
+        (initial.examples || []).forEach(ex => addCase(ex.inputs || [], ex.expect_type, ex.expected_value));
+      } else {
+        addParam();
+      }
+      if (!caseRows().length) addCase();
+
+      // Fold every value editor into its real <input>, then give each
+      // example argument its positional name.
+      specForm.addEventListener('submit', () => {
+        specForm.querySelectorAll('.value-editor').forEach(el => el.sync && el.sync());
+        caseRows().forEach(row => {
+          row.querySelectorAll('.arg-slot').forEach((slot, j) => {
+            slot.querySelector(':scope > .value-editor > input[type=text]').name = `arg_${j}`;
+          });
+        });
+      });
+    }
+
+    // ── Check form: more general-problem rows ──────────────────────────
+    document.querySelectorAll('.add-general').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rows = btn.previousElementSibling;
+        const copy = rows.lastElementChild.cloneNode(true);
+        copy.querySelector('select').value = '';
+        copy.querySelector('input').value = '';
+        rows.appendChild(copy);
+      });
+    });
+  </script>
+
+  <% if (assignments.some(a => a.impl.locked_at && !a.impl.submitted_at)) { %>
+    <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
+    <script>
+      require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs' } });
+      require(['vs/editor/editor.main'], function () {
+        document.querySelectorAll('.code-form').forEach(form => {
+          const box = form.querySelector('.editor');
+          const editor = monaco.editor.create(box, {
+            value: JSON.parse(box.dataset.code),
+            language: 'python',
+            theme: 'vs-dark',
+            fontSize: 14,
+            minimap: { enabled: false },
+            automaticLayout: true,
+            scrollBeyondLastLine: false,
+          });
+          form.addEventListener('submit', () => { form.querySelector('input[name=code_text]').value = editor.getValue(); });
+        });
+      });
+    </script>
+  <% } %>
+</body>
+</html>

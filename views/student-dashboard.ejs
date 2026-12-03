@@ -75,7 +75,7 @@
     <% } %>
 
     <% for (const p of problems) { %>
-    <a href="<%= p.mode === 'spec' ? `/spec/problems/${p.id}` : `/problems/${p.id}` %>" class="project-tile">
+    <a href="<%= p.mode === 'spec' ? `/spec/problems/${p.id}` : p.mode === 'open_spec' ? `/open-spec/problems/${p.id}` : `/problems/${p.id}` %>" class="project-tile">
       <%= p.title %>
       <span class="tile-arrow">›</span>
     </a>
