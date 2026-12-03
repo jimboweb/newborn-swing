@@ -44,3 +44,6 @@ coverage/
 
 # Misc
 *.pem
+
+# Local card drafts (kept out of the seed)
+content/cards/T17-sizing-pictures.md
