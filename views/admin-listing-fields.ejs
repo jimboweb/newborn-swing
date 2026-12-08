@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Listing fields — <%= directory.name %> — Newborn Swing</title>
+  <%- include('partials/listing-style') %>
+  <style>
+    .field-row { display: grid; grid-template-columns: 1fr auto; gap: 1rem; }
+    .field-row + .field-row { border-top: 1px solid #eee; padding-top: 1rem; margin-top: 1rem; }
+    .field-head { display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; margin-bottom: 0.6rem; }
+    .field-key { font-family: monospace; font-weight: 700; font-size: 0.95rem; }
+    .field-side { display: flex; flex-direction: column; gap: 0.35rem; align-items: stretch; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+    .check { font-weight: 400 !important; display: flex !important; gap: 0.4rem; align-items: center; }
+  </style>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing <span class="badge">Teacher</span></h1>
+      <a href="/admin/directories" class="back-link">&#8592; All directories</a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <div class="page">
+    <div class="page-title">Listing fields: <%= directory.name %></div>
+    <div class="page-sub">
+      The questions on the listing form, in order. Pages use each field's <strong>key</strong>, so a key can't change once the field exists.
+      · <a href="/admin/directories/<%= directory.id %>/listings">Listings</a>
+    </div>
+
+    <% if (message) { %><p class="notice"><%= message %></p><% } %>
+
+    <div class="panel">
+      <% if (!fields.length) { %>
+        <p class="muted">No fields yet. Add the first one below.</p>
+      <% } %>
+      <% fields.forEach((f, i) => { %>
+        <div class="field-row" id="field-<%= f.id %>">
+          <form method="POST" action="/admin/directories/<%= directory.id %>/fields/<%= f.id %>">
+            <div class="field-head">
+              <span class="field-key"><%= f.key %></span>
+              <span class="tag"><%= typeLabels[f.type] %></span>
+            </div>
+            <% if (editError && editError.id === f.id) { %><p class="error-box"><%= editError.error %></p><% } %>
+            <div class="grid2">
+              <div class="field">
+                <label for="label-<%= f.id %>">Label</label>
+                <input type="text" id="label-<%= f.id %>" name="label" value="<%= f.label %>" maxlength="100">
+              </div>
+              <div class="field">
+                <label for="help-<%= f.id %>">Help text</label>
+                <input type="text" id="help-<%= f.id %>" name="help" value="<%= f.help || '' %>" maxlength="200">
+              </div>
+            </div>
+            <% if (f.type === 'choice') { %>
+              <div class="field">
+                <label for="choices-<%= f.id %>">Choices <span class="req">(one per line)</span></label>
+                <textarea id="choices-<%= f.id %>" name="choices" rows="4"><%= f.choices.join('\n') %></textarea>
+              </div>
+            <% } %>
+            <div class="actions">
+              <label class="check"><input type="checkbox" name="required"<%= f.required ? ' checked' : '' %>> Required</label>
+              <button type="submit" class="btn btn-secondary btn-small">Save field</button>
+            </div>
+          </form>
+          <div class="field-side">
+            <form method="POST" action="/admin/directories/<%= directory.id %>/fields/<%= f.id %>/move">
+              <input type="hidden" name="dir" value="up">
+              <button type="submit" class="btn btn-secondary btn-small" style="width:100%"<%= i === 0 ? ' disabled' : '' %>>&#8593; Up</button>
+            </form>
+            <form method="POST" action="/admin/directories/<%= directory.id %>/fields/<%= f.id %>/move">
+              <input type="hidden" name="dir" value="down">
+              <button type="submit" class="btn btn-secondary btn-small" style="width:100%"<%= i === fields.length - 1 ? ' disabled' : '' %>>&#8595; Down</button>
+            </form>
+            <form method="POST" action="/admin/directories/<%= directory.id %>/fields/<%= f.id %>/delete" data-confirm-remove>
+              <button type="submit" class="btn btn-danger btn-small" style="width:100%">Remove</button>
+            </form>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+
+    <h2>Add a field</h2>
+    <form method="POST" action="/admin/directories/<%= directory.id %>/fields" class="panel">
+      <% if (error) { %><p class="error-box"><%= error %></p><% } %>
+      <div class="grid2">
+        <div class="field">
+          <label for="new-key">Key</label>
+          <div class="help">Letters, digits and underscores, like <span class="mono">cuisine</span>. Can't be changed later. <span class="mono">id</span> and <span class="mono">url</span> are taken.</div>
+          <input type="text" id="new-key" name="key" value="<%= form.key || '' %>" maxlength="40" class="mono">
+        </div>
+        <div class="field">
+          <label for="new-type">Type</label>
+          <div class="help">Short text up to 100 characters, long text up to 500.</div>
+          <select id="new-type" name="type">
+            <% types.forEach(t => { %>
+              <option value="<%= t %>"<%= form.type === t ? ' selected' : '' %>><%= typeLabels[t] %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="field">
+          <label for="new-label">Label</label>
+          <input type="text" id="new-label" name="label" value="<%= form.label || '' %>" maxlength="100">
+        </div>
+        <div class="field">
+          <label for="new-help">Help text</label>
+          <input type="text" id="new-help" name="help" value="<%= form.help || '' %>" maxlength="200">
+        </div>
+      </div>
+      <div class="field" id="new-choices-field">
+        <label for="new-choices">Choices <span class="req">(choice fields only, one per line)</span></label>
+        <textarea id="new-choices" name="choices" rows="4"><%= form.choices || '' %></textarea>
+      </div>
+      <div class="actions">
+        <label class="check"><input type="checkbox" name="required"<%= form.required ? ' checked' : '' %>> Required</label>
+        <button type="submit" class="btn btn-primary">Add field</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    document.querySelectorAll('[data-confirm-remove]').forEach(form => {
+      form.addEventListener('submit', e => {
+        const ok = confirm('Remove this field?\n\nPages that use its key may break. Students\' saved answers are kept, but they stop appearing in the form and the data address.');
+        if (!ok) e.preventDefault();
+      });
+    });
+    const typeSel = document.getElementById('new-type');
+    const choicesField = document.getElementById('new-choices-field');
+    function syncChoices() { choicesField.hidden = typeSel.value !== 'choice'; }
+    typeSel.addEventListener('change', syncChoices);
+    syncChoices();
+  </script>
+</body>
+</html>

@@ -22,6 +22,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Published student sites. Mounted before the session and passport so these
 // public pages never read or create a session (see routes/sites.js).
 app.use('/site', require('./routes/sites'));
+// Public listings data address (routes/listingsData.js): no session either.
+app.use('/listings', require('./routes/listingsData'));
 
 app.use(session({
   store: new pgSession({ pool, tableName: 'session' }),
@@ -57,7 +59,9 @@ app.use('/api', require('./routes/api'));
 app.use('/cards', require('./routes/cards'));
 app.use('/projects', require('./routes/projects'));
 app.use('/projects', require('./routes/publish'));
+app.use('/projects', require('./routes/listingForm'));
 app.use('/api/progress', require('./routes/progress'));
+app.use('/admin/directories', require('./routes/adminListings'));
 app.use('/admin', require('./routes/admin'));
 app.use('/api/upload', require('./routes/upload'));
 app.use('/api/menu', require('./routes/menu'));

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>List my restaurant — Newborn Swing</title>
+  <%- include('partials/listing-style') %>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing</h1>
+      <a href="/projects/<%= project.id %>" class="back-link">&#8592; Back to my website</a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <div class="page">
+    <div class="page-title">List my restaurant</div>
+
+    <% if (!directories.length) { %>
+      <p class="panel">Listings aren't open yet. Your teacher will let you know when you can list your restaurant.</p>
+
+    <% } else if (!directory) { %>
+      <p class="page-sub">Which directory do you want to list your restaurant in?</p>
+      <ul class="panel plain-list">
+        <% choices.forEach(c => { %>
+          <li>
+            <a href="/projects/<%= project.id %>/listing?directory=<%= c.directory.id %>"><%= c.directory.name %></a>
+            <span class="muted">· <%= c.status.label %></span>
+          </li>
+        <% }) %>
+      </ul>
+
+    <% } else { %>
+      <% if (directories.length > 1) { %>
+        <p class="page-sub">Directory: <strong><%= directory.name %></strong> · <a href="/projects/<%= project.id %>/listing?directory=">choose another</a></p>
+      <% } else { %>
+        <p class="page-sub">Your listing appears in <strong><%= directory.name %></strong> once your teacher approves it.</p>
+      <% } %>
+
+      <% if (notice) { %><p class="notice"><%= notice %></p><% } %>
+      <% if (error) { %><p class="error-box"><%= error %></p><% } %>
+
+      <% if (!published) { %>
+        <p class="warn-box">
+          Your site isn't published, so your listing can't be submitted or shown.
+          <a href="/projects/<%= project.id %>">Go back to your website</a> and click <strong>Publish</strong> first. You can still save a draft.
+        </p>
+      <% } %>
+
+      <div class="status-box status-<%= listingStatus.key %>">
+        <div><strong>Status:</strong> <%= listingStatus.label %></div>
+        <% if (listing && listing.status === 'declined') { %>
+          <div class="decline-note"><strong>Your teacher's note:</strong> <%= listing.decline_note %></div>
+          <% if (listing.approved_values) { %><div class="muted">Your earlier approved listing is still up.</div><% } %>
+        <% } %>
+        <% if (listing && listing.status === 'pending' && listing.approved_values) { %>
+          <div class="muted">Your approved listing stays up until your teacher approves the new version.</div>
+        <% } %>
+        <% if (listingStatus.hidden) { %>
+          <div class="muted">Your teacher has hidden your listing from the directory for now.</div>
+        <% } %>
+        <% if (published && site) { %>
+          <div class="muted">Your site: <a href="/site/<%= site.slug %>/" target="_blank" rel="noopener">/site/<%= site.slug %>/</a></div>
+        <% } %>
+      </div>
+
+      <% if (!fields.length) { %>
+        <p class="panel">Your teacher hasn't added any questions to this listing form yet.</p>
+      <% } else { %>
+      <form method="POST" action="/projects/<%= project.id %>/listing" class="panel listing-form" novalidate>
+        <input type="hidden" name="directory_id" value="<%= directory.id %>">
+
+        <% if (listing && listing.approved_values) { %>
+          <p class="info-box">Your approved listing stays up until your teacher approves the new version.</p>
+        <% } %>
+
+        <% fields.forEach(f => {
+             const v = values[f.key] == null ? '' : String(values[f.key]);
+             const id = 'f-' + f.key;
+             const missing = !v && listing; %>
+          <div class="field<%= errors[f.key] ? ' has-error' : '' %>">
+            <label for="<%= id %>">
+              <%= f.label %><% if (f.required) { %> <span class="req">(required)</span><% } %>
+              <% if (missing && f.required) { %><span class="missing">missing</span><% } else if (missing) { %><span class="missing soft">empty</span><% } %>
+              <% if (changed.includes(f.key)) { %><span class="changed-tag">changed</span><% } %>
+            </label>
+            <% if (f.help) { %><div class="help"><%= f.help %></div><% } %>
+
+            <% if (f.type === 'text') { %>
+              <input type="text" id="<%= id %>" name="f_<%= f.key %>" value="<%= v %>" maxlength="100">
+            <% } else if (f.type === 'long_text') { %>
+              <textarea id="<%= id %>" name="f_<%= f.key %>" rows="4" maxlength="500"><%= v %></textarea>
+            <% } else if (f.type === 'choice') { %>
+              <select id="<%= id %>" name="f_<%= f.key %>">
+                <option value="">— Pick one —</option>
+                <% f.choices.forEach(c => { %>
+                  <option value="<%= c %>"<%= c === v ? ' selected' : '' %>><%= c %></option>
+                <% }) %>
+              </select>
+            <% } else if (f.type === 'image') { %>
+              <div class="image-field" data-image-field>
+                <input type="hidden" id="<%= id %>" name="f_<%= f.key %>" value="<%= v %>" data-image-value>
+                <img data-image-preview alt="" <% if (v) { %>src="<%= v %>"<% } else { %>hidden<% } %>>
+                <div>
+                  <input type="file" accept="image/*" data-image-file hidden>
+                  <button type="button" class="btn btn-secondary" data-image-upload>Upload a picture</button>
+                  <button type="button" class="btn btn-link" data-image-clear <% if (!v) { %>hidden<% } %>>Remove</button>
+                  <span class="muted" data-image-status></span>
+                </div>
+              </div>
+            <% } %>
+            <% if (errors[f.key]) { %><div class="field-error"><%= errors[f.key] %></div><% } %>
+          </div>
+        <% }) %>
+
+        <div class="actions">
+          <button type="submit" name="action" value="draft" class="btn btn-secondary">Save draft</button>
+          <button type="submit" name="action" value="submit" class="btn btn-primary"<%= published ? '' : ' disabled' %>>Submit for approval</button>
+          <% if (listing && listing.status === 'pending') { %>
+            <span class="muted">Saving a draft takes your listing out of the approval queue until you submit again.</span>
+          <% } %>
+        </div>
+      </form>
+      <% } %>
+    <% } %>
+  </div>
+
+  <%- include('partials/listing-image-upload') %>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<script>
+  // Image fields on listing forms: upload through the existing /api/upload
+  // route (Cloudinary) and put the returned address in the hidden input.
+  // Only DOM properties are set (value, src, textContent) — nothing a student
+  // typed or uploaded is ever written into the page as HTML.
+  document.querySelectorAll('[data-image-field]').forEach(box => {
+    const value = box.querySelector('[data-image-value]');
+    const preview = box.querySelector('[data-image-preview]');
+    const file = box.querySelector('[data-image-file]');
+    const uploadBtn = box.querySelector('[data-image-upload]');
+    const clearBtn = box.querySelector('[data-image-clear]');
+    const status = box.querySelector('[data-image-status]');
+
+    uploadBtn.addEventListener('click', () => file.click());
+    clearBtn.addEventListener('click', () => {
+      value.value = '';
+      preview.removeAttribute('src');
+      preview.hidden = true;
+      clearBtn.hidden = true;
+      status.textContent = '';
+    });
+    file.addEventListener('change', async () => {
+      const chosen = file.files[0];
+      file.value = '';
+      if (!chosen) return;
+      uploadBtn.disabled = true;
+      status.textContent = 'Uploading…';
+      try {
+        const fd = new FormData();
+        fd.append('image', chosen);
+        const res = await fetch('/api/upload', { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.url) throw new Error(data.error || 'Upload failed');
+        value.value = data.url;
+        preview.src = data.url;
+        preview.hidden = false;
+        clearBtn.hidden = false;
+        status.textContent = 'Uploaded. Remember to save.';
+      } catch (err) {
+        status.textContent = err.message === 'Upload failed' ? 'Upload failed. Try a smaller picture.' : err.message;
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    });
+  });
+</script>

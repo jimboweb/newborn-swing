@@ -44,6 +44,7 @@
     <div style="display:flex;gap:0.5rem">
       <a href="/classes" class="btn" style="background:#16a085;color:#fff">Classes</a>
       <a href="/students" class="btn" style="background:#555;color:#fff">Students</a>
+      <a href="/admin/directories" class="btn" style="background:#d35400;color:#fff">Listings<% if (listingCounts.pending) { %> · <%= listingCounts.pending %> to approve<% } %><% if (listingCounts.unsubmitted) { %> · <%= listingCounts.unsubmitted %> unsubmitted<% } %></a>
       <a href="/sequences/new" class="btn" style="background:#7d3c98;color:#fff">+ New Sequence</a>
       <a href="/problems/new" class="btn btn-primary">+ New Problem</a>
     </div>

@@ -1,0 +1,76 @@
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; background: #f7f7f8; min-height: 100vh; color: #222; }
+  a { color: #2980b9; }
+  .topnav { display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1.5rem; background: #fff; border-bottom: 1px solid #e2e2e2; }
+  .topnav-left { display: flex; align-items: center; gap: 1rem; }
+  .topnav h1 { font-size: 1rem; font-weight: 700; }
+  .badge { background: #2980b9; color: #fff; font-size: 0.7rem; padding: 0.1rem 0.45rem; border-radius: 3px; vertical-align: middle; }
+  .back-link { font-size: 0.85rem; text-decoration: none; }
+  .topnav-right { font-size: 0.85rem; color: #555; }
+  .topnav-right a { color: #555; text-decoration: none; }
+  .page { max-width: 900px; margin: 0 auto; padding: 1.5rem; }
+  .page-title { font-size: 1.4rem; font-weight: 700; margin-bottom: 0.4rem; }
+  .page-sub { color: #555; font-size: 0.92rem; margin-bottom: 1rem; }
+  h2 { font-size: 1.1rem; margin: 1.5rem 0 0.6rem; }
+  .panel { background: #fff; border: 1px solid #e2e2e2; border-radius: 6px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+  .plain-list { list-style: none; }
+  .plain-list li { padding: 0.35rem 0; }
+  .muted { color: #777; font-size: 0.85rem; }
+  .notice { background: #e8f6ec; border: 1px solid #b7e1c3; color: #1e6b37; padding: 0.6rem 0.9rem; border-radius: 4px; margin-bottom: 1rem; }
+  .error-box { background: #fdecea; border: 1px solid #f5c2bc; color: #a12a1c; padding: 0.6rem 0.9rem; border-radius: 4px; margin-bottom: 1rem; }
+  .warn-box { background: #fff7e0; border: 1px solid #f0d78c; color: #7a5a00; padding: 0.6rem 0.9rem; border-radius: 4px; margin-bottom: 1rem; }
+  .info-box { background: #eef5fb; border: 1px solid #c8def0; color: #2c5577; padding: 0.5rem 0.8rem; border-radius: 4px; margin-bottom: 1rem; font-size: 0.9rem; }
+  .status-box { background: #fff; border: 1px solid #e2e2e2; border-left: 4px solid #999; border-radius: 4px; padding: 0.7rem 1rem; margin-bottom: 1rem; display: grid; gap: 0.3rem; }
+  .status-approved, .status-listed-draft { border-left-color: #27ae60; }
+  .status-pending { border-left-color: #f39c12; }
+  .status-declined { border-left-color: #c0392b; }
+  .decline-note { white-space: pre-wrap; }
+  .field { margin-bottom: 1.1rem; }
+  .field label { display: block; font-weight: 600; font-size: 0.92rem; margin-bottom: 0.25rem; }
+  .field .help { color: #666; font-size: 0.82rem; margin-bottom: 0.35rem; }
+  .field input[type=text], .field textarea, .field select { width: 100%; padding: 0.45rem 0.6rem; border: 1px solid #ccc; border-radius: 4px; font-size: 0.92rem; font-family: inherit; background: #fff; }
+  .field.has-error input, .field.has-error textarea, .field.has-error select { border-color: #c0392b; }
+  .field-error { color: #c0392b; font-size: 0.82rem; margin-top: 0.25rem; }
+  .req { color: #888; font-weight: 400; font-size: 0.8rem; }
+  .missing, .changed-tag, .tag { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.4rem; border-radius: 3px; margin-left: 0.35rem; vertical-align: middle; }
+  .missing { background: #fdecea; color: #a12a1c; }
+  .missing.soft { background: #f0f0f0; color: #777; }
+  .changed-tag { background: #fff3d6; color: #8a6100; }
+  .tag { background: #eee; color: #555; }
+  .tag-pending { background: #fff3d6; color: #8a6100; }
+  .tag-approved { background: #e3f4e8; color: #1e6b37; }
+  .tag-declined { background: #fdecea; color: #a12a1c; }
+  .tag-draft { background: #eee; color: #555; }
+  .tag-hidden { background: #333; color: #fff; }
+  .tag-unsubmitted { background: #eef5fb; color: #2c5577; }
+  .image-field { display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap; }
+  .image-field img { width: 96px; height: 96px; object-fit: cover; border-radius: 4px; border: 1px solid #ddd; background: #fafafa; }
+  .actions { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem; }
+  .btn { display: inline-block; padding: 0.42rem 0.95rem; border-radius: 4px; font-size: 0.88rem; cursor: pointer; text-decoration: none; border: 1px solid transparent; font-family: inherit; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn-primary { background: #2980b9; color: #fff; }
+  .btn-secondary { background: #fff; color: #333; border-color: #ccc; }
+  .btn-danger { background: #c0392b; color: #fff; }
+  .btn-success { background: #27ae60; color: #fff; }
+  .btn-link { background: none; border: none; color: #2980b9; padding: 0.2rem 0.3rem; }
+  .btn-small { padding: 0.22rem 0.6rem; font-size: 0.8rem; }
+  table { width: 100%; border-collapse: collapse; background: #fff; }
+  th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid #eee; font-size: 0.88rem; vertical-align: top; }
+  th { background: #fafafa; font-weight: 600; }
+  .card { display: flex; gap: 1rem; background: #fff; border: 1px solid #e2e2e2; border-radius: 6px; padding: 0.9rem; margin-bottom: 0.9rem; }
+  .card-thumb { width: 110px; height: 110px; flex-shrink: 0; object-fit: cover; border-radius: 4px; background: #f0f0f0; border: 1px solid #e5e5e5; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 0.75rem; }
+  .card-body { flex: 1; min-width: 0; }
+  .card-title { font-size: 1.05rem; font-weight: 700; margin-bottom: 0.3rem; overflow-wrap: anywhere; }
+  .card-fields { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.7rem; font-size: 0.86rem; margin: 0.4rem 0; }
+  .card-fields dt { color: #777; }
+  .card-fields dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .card-fields .was { color: #999; text-decoration: line-through; }
+  .card-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-start; margin-top: 0.5rem; }
+  .card-actions form { display: flex; gap: 0.4rem; align-items: flex-start; }
+  .card-actions textarea { width: 18rem; font-family: inherit; font-size: 0.85rem; padding: 0.3rem 0.5rem; border: 1px solid #ccc; border-radius: 4px; }
+  .inline-form { display: inline; }
+  .filters a { margin-right: 0.7rem; font-size: 0.88rem; }
+  .filters a.active { font-weight: 700; color: #222; text-decoration: none; }
+  .mono { font-family: monospace; }
+</style>

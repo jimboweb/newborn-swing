@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Listings — <%= directory.name %> — Newborn Swing</title>
+  <%- include('partials/listing-style') %>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing <span class="badge">Teacher</span></h1>
+      <a href="/admin/directories" class="back-link">&#8592; All directories</a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+<%
+  // Every listing value below is student-typed text and goes out through
+  // escaped output tags only; never the unescaped kind for anything from a listing.
+  function str(v) { return v == null ? '' : String(v); }
+  function titleOf(values) {
+    const t = titleField && values ? str(values[titleField.key]) : '';
+    return t || '(no name yet)';
+  }
+  const otherFields = fields.filter(f => f !== titleField && f !== imageField);
+  function statusTags(l) {
+    const tags = [];
+    if (l.status === 'pending') tags.push(['tag-pending', l.approved_values ? 'Edit waiting for approval' : 'Waiting for approval']);
+    else if (l.status === 'approved') tags.push(['tag-approved', 'Approved']);
+    else if (l.status === 'declined') tags.push(['tag-declined', 'Declined']);
+    else if (l.approved_values) tags.push(['tag-unsubmitted', 'Approved · unsubmitted changes']);
+    else tags.push(['tag-draft', 'Draft']);
+    if (l.status === 'declined' && l.approved_values) tags.push(['tag-approved', 'earlier version live']);
+    if (l.hidden) tags.push(['tag-hidden', 'Hidden']);
+    if (l.project_id && !l.site_live) tags.push(['tag', 'Site not published']);
+    return tags;
+  }
+%>
+
+<% function previewCard(l, values, opts) { %>
+  <div class="card" id="listing-<%= l.id %>">
+    <% const img = imageField ? str(values[imageField.key]) : ''; %>
+    <% if (img) { %>
+      <img class="card-thumb" src="<%= img %>" alt="">
+    <% } else { %>
+      <div class="card-thumb">no picture</div>
+    <% } %>
+    <div class="card-body">
+      <div class="card-title"><%= titleOf(values) %></div>
+      <div>
+        <% statusTags(l).forEach(([cls, text]) => { %><span class="tag <%= cls %>"><%= text %></span> <% }) %>
+      </div>
+      <div class="muted" style="margin-top:0.3rem">
+        <% if (l.student_name) { %><%= l.student_name %> · <% } %>
+        <% if (l.site_slug && l.site_live) { %><a href="/site/<%= l.site_slug %>/" target="_blank" rel="noopener">View site</a><% } else if (l.site_slug) { %>site unpublished<% } %>
+        <% if (l.submitted_at) { %> · submitted <%= new Date(l.submitted_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) %><% } %>
+      </div>
+      <dl class="card-fields">
+        <% if (opts.showChanges && titleField && l.changed.includes(titleField.key)) { %>
+          <dt><%= titleField.label %></dt>
+          <dd><span class="changed-tag">changed</span> was <span class="was"><%= str(l.approved_values[titleField.key]) || '(empty)' %></span></dd>
+        <% } %>
+        <% if (opts.showChanges && imageField && l.changed.includes(imageField.key)) { %>
+          <dt><%= imageField.label %></dt>
+          <dd><span class="changed-tag">changed</span> new picture<%= str(l.approved_values[imageField.key]) ? '' : ' (had none)' %></dd>
+        <% } %>
+        <% otherFields.forEach(f => { const v = str(values[f.key]); %>
+          <dt><%= f.label %></dt>
+          <dd>
+            <% if (v) { %><%= v %><% } else { %><span class="muted">(empty)</span><% } %>
+            <% if (opts.showChanges && l.changed.includes(f.key)) { %>
+              <span class="changed-tag">changed</span>
+              <div class="was"><%= str(l.approved_values[f.key]) || '(empty)' %></div>
+            <% } %>
+          </dd>
+        <% }) %>
+      </dl>
+      <% if (l.status === 'declined' && l.decline_note) { %>
+        <div class="muted" style="white-space:pre-wrap">Your note: <%= l.decline_note %></div>
+      <% } %>
+      <div class="card-actions">
+        <% if (opts.decide) { %>
+          <form method="POST" action="/admin/directories/<%= directory.id %>/listings/<%= l.id %>/approve">
+            <button type="submit" class="btn btn-success btn-small">Approve</button>
+          </form>
+          <form method="POST" action="/admin/directories/<%= directory.id %>/listings/<%= l.id %>/decline">
+            <textarea name="note" rows="2" maxlength="1000" required placeholder="Why it's declined (the student sees this)"></textarea>
+            <button type="submit" class="btn btn-danger btn-small">Decline</button>
+          </form>
+        <% } %>
+        <form method="POST" action="/admin/directories/<%= directory.id %>/listings/<%= l.id %>/<%= l.hidden ? 'show' : 'hide' %>">
+          <input type="hidden" name="return_status" value="<%= filter %>">
+          <button type="submit" class="btn btn-secondary btn-small"><%= l.hidden ? 'Show in data address' : 'Hide from data address' %></button>
+        </form>
+      </div>
+    </div>
+  </div>
+<% } %>
+
+  <div class="page">
+    <div class="page-title">Listings: <%= directory.name %></div>
+    <div class="page-sub">
+      Data address: <a class="mono" href="/listings/<%= directory.public_slug %>.json" target="_blank" rel="noopener">/listings/<%= directory.public_slug %>.json</a>
+      · <a href="/admin/directories/<%= directory.id %>/fields">Listing fields</a>
+    </div>
+
+    <% if (message) { %><p class="notice"><%= message %></p><% } %>
+
+    <% if (directory.is_practice) { %>
+      <p class="info-box">Practice listings are made up for the lesson cards. Changes here go live in the data address straight away; there's no approval queue.</p>
+
+      <% all.forEach(l => {
+           const err = practiceErrors && practiceErrors.id === l.id ? practiceErrors : null;
+           const values = err ? err.values : l.values;
+           const errors = err ? err.errors : {}; %>
+        <form method="POST" action="/admin/directories/<%= directory.id %>/listings/<%= l.id %>/edit" class="panel" id="listing-<%= l.id %>">
+          <div class="card-title"><%= titleOf(values) %> <% if (l.hidden) { %><span class="tag tag-hidden">Hidden</span><% } %></div>
+          <% if (err) { %><p class="error-box">Some fields need fixing.</p><% } %>
+          <% fields.forEach(f => { const v = str(values[f.key]); const id = `p${l.id}-${f.key}`; %>
+            <div class="field<%= errors[f.key] ? ' has-error' : '' %>">
+              <label for="<%= id %>"><%= f.label %><% if (f.required) { %> <span class="req">(required)</span><% } %></label>
+              <% if (f.type === 'text') { %>
+                <input type="text" id="<%= id %>" name="f_<%= f.key %>" value="<%= v %>" maxlength="100">
+              <% } else if (f.type === 'long_text') { %>
+                <textarea id="<%= id %>" name="f_<%= f.key %>" rows="2" maxlength="500"><%= v %></textarea>
+              <% } else if (f.type === 'choice') { %>
+                <select id="<%= id %>" name="f_<%= f.key %>">
+                  <option value="">— none —</option>
+                  <% f.choices.forEach(c => { %><option value="<%= c %>"<%= c === v ? ' selected' : '' %>><%= c %></option><% }) %>
+                </select>
+              <% } else if (f.type === 'image') { %>
+                <div class="image-field" data-image-field>
+                  <input type="hidden" id="<%= id %>" name="f_<%= f.key %>" value="<%= v %>" data-image-value>
+                  <img data-image-preview alt="" <% if (v) { %>src="<%= v %>"<% } else { %>hidden<% } %>>
+                  <div>
+                    <input type="file" accept="image/*" data-image-file hidden>
+                    <button type="button" class="btn btn-secondary btn-small" data-image-upload>Upload a picture</button>
+                    <button type="button" class="btn btn-link" data-image-clear <% if (!v) { %>hidden<% } %>>Remove</button>
+                    <span class="muted" data-image-status></span>
+                  </div>
+                </div>
+              <% } %>
+              <% if (errors[f.key]) { %><div class="field-error"><%= errors[f.key] %></div><% } %>
+            </div>
+          <% }) %>
+          <div class="field<%= errors.url ? ' has-error' : '' %>">
+            <label for="p<%= l.id %>-url">Site address <span class="req">(url in the data address)</span></label>
+            <input type="text" id="p<%= l.id %>-url" name="url" value="<%= str(values.url) %>" class="mono">
+            <% if (errors.url) { %><div class="field-error"><%= errors.url %></div><% } %>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn btn-primary btn-small">Save</button>
+            <button type="submit" class="btn btn-secondary btn-small"
+                    formaction="/admin/directories/<%= directory.id %>/listings/<%= l.id %>/<%= l.hidden ? 'show' : 'hide' %>"><%= l.hidden ? 'Show in data address' : 'Hide from data address' %></button>
+          </div>
+        </form>
+      <% }) %>
+
+    <% } else { %>
+      <h2>Waiting for approval <span class="muted">(<%= pending.length %>, oldest first)</span></h2>
+      <% if (!pending.length) { %>
+        <p class="panel muted">Nothing waiting for approval.</p>
+      <% } %>
+      <% pending.forEach(l => previewCard(l, l.values, { decide: true, showChanges: true })) %>
+
+      <h2>All listings</h2>
+      <div class="filters panel">
+        <% Object.entries(filters).forEach(([key, f]) => { %>
+          <a href="?status=<%= key %>" class="<%= filter === key ? 'active' : '' %>"><%= f.label %> (<%= counts[key] %>)</a>
+        <% }) %>
+      </div>
+      <% if (!all.length) { %>
+        <p class="panel muted">No listings here.</p>
+      <% } %>
+      <% all.forEach(l => {
+           // What the public sees if approved; otherwise the latest version.
+           const shown = l.status === 'pending' ? l.values : (l.approved_values || l.values);
+           previewCard(l, shown, { decide: false, showChanges: false });
+         }) %>
+    <% } %>
+  </div>
+
+  <%- include('partials/listing-image-upload') %>
+</body>
+</html>

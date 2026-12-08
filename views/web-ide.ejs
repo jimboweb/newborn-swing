@@ -1603,6 +1603,7 @@
     let siteMessage = null;      // { kind: 'error' | 'info', text }
     let showSiteAddress = false; // after a publish, show the address to copy
     let siteStatusTimer = null;
+    let listingStatus = null;    // { open, key, label } from /listing/status (milestone 2)
 
     function escSite(s) {
       return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1648,6 +1649,12 @@
             html += ` <button class="hdr-btn" onclick="copySiteAddress()">Copy</button>`;
           }
         }
+        // List my restaurant (briefs/newborn-swing-brief-milestone-2-listings.md).
+        // The label is one of a fixed set of server phrases, never listing text.
+        if (listingStatus && listingStatus.open) {
+          html += ` ${sep} <a href="/projects/${projectId}/listing">List my restaurant</a>`;
+          if (listingStatus.key !== 'none') html += ` <span>(${escSite(listingStatus.label)})</span>`;
+        }
       } else { // teacher
         if (!st.everPublished) {
           html = '<span class="site-closed">Not published yet.</span>';
@@ -1686,6 +1693,12 @@
         siteStatus = await siteRequest('GET', '');
       } catch (err) {
         siteMessage = { kind: 'error', text: err.message };
+      }
+      if (SITE_PANEL === 'owner') {
+        try {
+          const res = await fetch(`/projects/${projectId}/listing/status`);
+          if (res.ok) listingStatus = await res.json();
+        } catch {}
       }
       renderSiteBar();
     }

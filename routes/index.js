@@ -11,7 +11,7 @@ router.get('/', (req, res) => {
 router.get('/dashboard', requireAuth, async (req, res, next) => {
   if (req.user.role === 'teacher') {
     try {
-      const [problemResult, seqResult] = await Promise.all([
+      const [problemResult, seqResult, listingResult] = await Promise.all([
         pool.query(
           'SELECT p.* FROM problems p WHERE p.created_by = $1 ORDER BY p.created_at DESC',
           [req.user.id]
@@ -20,11 +20,21 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
           'SELECT * FROM sequences WHERE created_by = $1 ORDER BY created_at DESC',
           [req.user.id]
         ),
+        // Listings waiting on the teacher, for the dashboard's Listings button.
+        pool.query(
+          `SELECT COUNT(*) FILTER (WHERE status = 'pending') AS pending,
+                  COUNT(*) FILTER (WHERE status = 'draft' AND approved_values IS NOT NULL) AS unsubmitted
+           FROM listings`
+        ),
       ]);
       return res.render('teacher-dashboard', {
         user: req.user,
         problems: problemResult.rows,
         sequences: seqResult.rows,
+        listingCounts: {
+          pending: Number(listingResult.rows[0].pending),
+          unsubmitted: Number(listingResult.rows[0].unsubmitted),
+        },
       });
     } catch (err) {
       return next(err);

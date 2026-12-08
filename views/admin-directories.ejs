@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Listings — Newborn Swing</title>
+  <%- include('partials/listing-style') %>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing <span class="badge">Teacher</span></h1>
+      <a href="/dashboard" class="back-link">&#8592; Dashboard</a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <div class="page">
+    <div class="page-title">Restaurant listings</div>
+    <div class="page-sub">Each directory has its own listing form and its own public data address.</div>
+
+    <% if (message) { %><p class="notice"><%= message %></p><% } %>
+
+    <% if (!directories.length) { %>
+      <p class="panel">No directories yet.</p>
+    <% } else { %>
+      <table class="panel" style="padding:0">
+        <thead>
+          <tr><th>Directory</th><th>Data address</th><th>Waiting</th><th>Listed</th><th></th></tr>
+        </thead>
+        <tbody>
+          <% directories.forEach(d => { %>
+            <tr>
+              <td>
+                <strong><%= d.name %></strong>
+                <% if (d.is_practice) { %><span class="tag">practice</span><% } %>
+              </td>
+              <td><a class="mono" href="/listings/<%= d.public_slug %>.json" target="_blank" rel="noopener">/listings/<%= d.public_slug %>.json</a></td>
+              <td>
+                <% if (Number(d.pending)) { %><span class="tag tag-pending"><%= d.pending %> to approve</span><% } %>
+                <% if (Number(d.unsubmitted)) { %><span class="tag tag-unsubmitted"><%= d.unsubmitted %> unsubmitted</span><% } %>
+                <% if (!Number(d.pending) && !Number(d.unsubmitted)) { %><span class="muted">—</span><% } %>
+              </td>
+              <td><%= d.approved %> of <%= d.total %></td>
+              <td style="white-space:nowrap">
+                <a href="/admin/directories/<%= d.id %>/listings">Listings</a> ·
+                <a href="/admin/directories/<%= d.id %>/fields">Listing fields</a>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+
+    <h2>Create a directory</h2>
+    <form method="POST" action="/admin/directories" class="panel">
+      <% if (error) { %><p class="error-box"><%= error %></p><% } %>
+      <div class="field">
+        <label for="dir-name">Name</label>
+        <input type="text" id="dir-name" name="name" value="<%= form.name || '' %>" maxlength="100" placeholder="Restaurant Row">
+      </div>
+      <div class="field">
+        <label for="dir-slug">Public slug</label>
+        <div class="help">Used in the data address: /listings/<em>slug</em>.json. Lowercase letters, digits and hyphens.</div>
+        <input type="text" id="dir-slug" name="public_slug" value="<%= form.public_slug || '' %>" maxlength="40" class="mono" placeholder="restaurant-row">
+      </div>
+      <button type="submit" class="btn btn-primary">Create directory</button>
+    </form>
+  </div>
+</body>
+</html>
