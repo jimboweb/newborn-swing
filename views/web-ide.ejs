@@ -651,7 +651,7 @@
       </div>
       <iframe
         id="preview-frame"
-        sandbox="allow-scripts allow-same-origin"
+        sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox"
         title="Live preview of your web page"
       ></iframe>
       <div class="tree-view" id="tree-view">
@@ -662,6 +662,7 @@
 
   </div>
 
+  <script src="/js/preview-frame.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@9/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
   <script>
@@ -868,10 +869,15 @@
     if (raw.charAt(0) === '#') return; // in-page anchor: let the browser handle it
     e.preventDefault();
     var scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(raw);
-    var kind;
-    if (!scheme) kind = 'internal';
-    else if (/^https?$/i.test(scheme[1])) kind = 'external';
-    else kind = 'special'; // mailto:, tel:, etc.
+    if (scheme && /^https?$/i.test(scheme[1])) {
+      // A web address: the browser opens it in a new tab by itself (the
+      // sandbox allows popups), so the IDE never navigates for the page.
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener');
+      return;
+    }
+    e.preventDefault();
+    var kind = scheme ? 'special' : 'internal'; // special: mailto:, tel:, etc.
     parent.postMessage({ __previewNav: true, kind: kind, href: raw }, '*');
   }, true);
 })();
@@ -1161,6 +1167,18 @@
       const at = start ? start.index + start[0].length : 0;
       html = html.slice(0, at) + CONSOLE_INJECT + html.slice(at);
 
+      // Where each tagged script's body starts in the FINAL page. A srcdoc
+      // page (public/js/preview-frame.js) reports an error's line counted
+      // from the top of the whole page, not from the start of its script, so
+      // consoleErrorPlace needs this to turn it back into a line of the file.
+      for (const [name, block] of previewScriptBlocks) {
+        const tagged = html.indexOf('//# sourceURL=' + name + '\n');
+        if (tagged === -1) continue;
+        const open = html.lastIndexOf('<script', tagged);
+        const bodyStart = html.indexOf('>', open) + 1;
+        block.docLine = html.slice(0, bodyStart).split('\n').length;
+      }
+
       return html;
     }
 
@@ -1209,35 +1227,27 @@
       const titleEl = document.getElementById('preview-title');
       if (titleEl) titleEl.textContent = (titleMatch && titleMatch[1].trim()) || '';
 
-      // A brand-new frame for every render. document.open() below would
-      // otherwise reuse the previous run's window: its globals, listeners
-      // and timers carry over, so a student's top-level `let`/`const` fails
-      // with "has already been declared" on every refresh after the first,
-      // and the console agent would wrap console.log a second time.
-      const oldFrame = document.getElementById('preview-frame');
-      const iframe = oldFrame.cloneNode(false);
-      oldFrame.replaceWith(iframe);
-
+      // A brand-new, sandboxed frame for every render (public/js/preview-frame.js,
+      // briefs/newborn-swing-brief-preview-sandbox.md). Student code runs in
+      // an isolated origin, so it can't act with the viewer's session; the
+      // page goes in as srcdoc because nothing can be written into an
+      // isolated frame from here. A new frame also means the previous run's
+      // globals, listeners and timers don't carry over (a top-level
+      // `let`/`const` would otherwise fail on every refresh after the first).
       if (watchdogTimer) clearTimeout(watchdogTimer);
+      PreviewFrame.replace(document.getElementById('preview-frame'), html);
 
-      // Use document.open/write/close instead of srcdoc so the browser does not
-      // record a navigation history entry for each preview refresh.
-      const doc = iframe.contentWindow.document;
-      doc.open();
-      doc.write(html);
-      doc.close();
-
-      // Watchdog: only active when user scripts are present (infinite loop risk)
+      // Watchdog: only active when user scripts are present (infinite loop
+      // risk). The heartbeat cancels it; if it never comes, swap in a fresh
+      // frame with the message, which also drops the stuck one.
       if (hasUserScripts) {
         watchdogTimer = setTimeout(() => {
           watchdogTimer = null;
-          const d = iframe.contentWindow.document;
-          d.open();
-          d.write(`<html><body style="font-family:sans-serif;padding:2rem;color:#c0392b">
+          PreviewFrame.replace(document.getElementById('preview-frame'),
+            `<html><body style="font-family:sans-serif;padding:2rem;color:#c0392b">
             <h2 style="margin-bottom:0.5rem">Preview stopped</h2>
             <p>A script might have an infinite loop. Fix your code and click <strong>Run</strong> to try again.</p>
           </body></html>`);
-          d.close();
         }, 5000);
       }
     }
@@ -1252,8 +1262,10 @@
 
     // Messages from the sandboxed preview iframe: the loop-watchdog
     // heartbeat, console output from CONSOLE_INJECT, and link clicks
-    // intercepted by NAV_INJECT (see briefs/FIX-preview-links.md). The frame can end up same-origin
-    // (sandbox allows it), so check e.source rather than trusting e.origin.
+    // intercepted by NAV_INJECT (see briefs/FIX-preview-links.md). The frame
+    // has an opaque origin (e.origin is "null"), so check e.source. Everything
+    // in a message is student data: shown only as text, and a navigation is
+    // honored only when it names a file in the project.
     window.addEventListener('message', (e) => {
       const iframe = document.getElementById('preview-frame');
       if (!iframe || e.source !== iframe.contentWindow) return;
@@ -1269,19 +1281,21 @@
 
       if (d.__previewNav !== true) return;
 
+      if (typeof d.href !== 'string') return;
+      const href = d.href.slice(0, 300);
       if (d.kind === 'internal') {
-        const target = d.href.split('#')[0].split('?')[0].replace(/^\.\//, '');
+        const target = href.split('#')[0].split('?')[0].replace(/^\.\//, '');
         const fileMap = gatherFileMap();
-        if (fileMap[target] === undefined) {
+        if (!Object.prototype.hasOwnProperty.call(fileMap, target)) {
           showPreviewNote('Broken link: there is no file called ' + target);
         } else {
           renderPreviewFile(target, fileMap);
         }
-      } else if (d.kind === 'external') {
-        window.open(d.href, '_blank', 'noopener');
-      } else {
-        showPreviewNote('This link opens ' + d.href + ' outside the browser.');
+      } else if (d.kind === 'special') {
+        showPreviewNote('This link opens ' + href + ' outside the browser.');
       }
+      // Anything else (including an "external" request) is ignored: web
+      // links open in a new tab from inside the preview itself.
     });
 
     function schedulePreviewRefresh() {
@@ -1384,7 +1398,10 @@
       const line = Number.isInteger(d.line) && d.line > 0 ? d.line : 0;
       const block = previewScriptBlocks.get(file);
       if (block) {
-        const fileLine = block.firstLine + line - 1;
+        // Page-relative (srcdoc) when the line falls at or past the block's
+        // start in the page; otherwise the browser counted from the script.
+        const scriptLine = block.docLine && line >= block.docLine ? line - block.docLine + 1 : line;
+        const fileLine = block.firstLine + scriptLine - 1;
         return fileLine > 0 ? `${block.file}, line ${fileLine}` : block.file;
       }
       // Reported against the page itself but not inside a tagged block —
