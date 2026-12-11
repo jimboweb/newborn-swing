@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= project.title %> — Team projects — Newborn Swing</title>
+  <%- include('partials/team-nav') %>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing <span class="badge">Teacher</span></h1>
+      <a href="/admin/teams" class="back-link">&#8592; Team projects</a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <%
+    const roleNames = { contributor: 'Contributor', reviewer: 'Reviewer' };
+    const when = d => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const activeMembers = members.filter(m => !m.removed_at);
+    const removedMembers = members.filter(m => m.removed_at);
+  %>
+
+  <div class="page">
+    <div class="page-title"><%= project.title %></div>
+    <div class="page-sub">
+      <%= project.kind === 'html' ? 'HTML, CSS and JavaScript' : project.kind %>
+      <% if (project.directory_name) { %> · Listing directory: <strong><%= project.directory_name %></strong><% } %>
+      · Created <%= when(project.created_at) %>
+    </div>
+
+    <% if (message) { %><p class="notice"><%= message %></p><% } %>
+    <% if (error) { %><p class="error-box"><%= error %></p><% } %>
+
+    <h2 id="members">Members</h2>
+    <% if (!activeMembers.length) { %>
+      <p class="panel">No students yet. Add them below.</p>
+    <% } else { %>
+      <table class="panel" style="padding:0">
+        <thead><tr><th>Student</th><th>Branch</th><th>Roles</th><th></th></tr></thead>
+        <tbody>
+          <% activeMembers.forEach(m => { %>
+            <tr>
+              <td><strong><%= m.name %></strong><br><span class="muted"><%= m.email %></span></td>
+              <td><a class="mono" href="/admin/teams/<%= project.id %>/branches/<%= m.branch_id %>"><%= m.branch_name %></a></td>
+              <td>
+                <form method="POST" action="/admin/teams/<%= project.id %>/members/<%= m.user_id %>/roles" class="role-form">
+                  <% roles.forEach(r => { %>
+                    <label><input type="checkbox" name="roles" value="<%= r %>" <%= m.roles.includes(r) ? 'checked' : '' %>> <%= roleNames[r] %></label>
+                  <% }) %>
+                  <button type="submit" class="btn btn-secondary btn-small">Save roles</button>
+                </form>
+              </td>
+              <td>
+                <form method="POST" action="/admin/teams/<%= project.id %>/members/<%= m.user_id %>/remove"
+                      onsubmit="return confirm('Remove this student from the team? Their branch is kept, read-only, and you can add them back later.')">
+                  <button type="submit" class="btn btn-link btn-small">Remove</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+
+    <% if (removedMembers.length) { %>
+      <p class="muted" style="margin-bottom:0.4rem">Removed (branches kept, read-only):</p>
+      <ul class="panel plain-list">
+        <% removedMembers.forEach(m => { %>
+          <li>
+            <%= m.name %> · <a class="mono" href="/admin/teams/<%= project.id %>/branches/<%= m.branch_id %>"><%= m.branch_name %></a>
+            <span class="tag tag-readonly">read-only</span>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+
+    <h2>Add students</h2>
+    <div class="panel">
+      <div class="field" style="margin-bottom:0.6rem">
+        <label for="student-search">Search students</label>
+        <input type="text" id="student-search" placeholder="Type a name or email" autocomplete="off">
+      </div>
+      <% const addable = students.filter(s => !s.was_member || s.removed_at); %>
+      <% if (!addable.length) { %>
+        <p class="muted">Every student is already on this team.</p>
+      <% } else { %>
+        <ul class="plain-list student-pick" id="student-list">
+          <% addable.forEach(s => { %>
+            <li data-search="<%= (s.name + ' ' + s.email).toLowerCase() %>">
+              <span><%= s.name %> <span class="muted"><%= s.email %></span>
+                <% if (s.removed_at) { %><span class="tag tag-removed">removed earlier</span><% } %></span>
+              <form method="POST" action="/admin/teams/<%= project.id %>/members">
+                <input type="hidden" name="user_id" value="<%= s.id %>">
+                <button type="submit" class="btn btn-primary btn-small"><%= s.removed_at ? 'Add back' : 'Add' %></button>
+              </form>
+            </li>
+          <% }) %>
+        </ul>
+        <p class="muted" id="no-match" hidden>No students match.</p>
+      <% } %>
+    </div>
+
+    <h2>Branches</h2>
+    <table class="panel" style="padding:0">
+      <thead><tr><th>Branch</th><th>Owner</th><th>Head commit</th><th></th></tr></thead>
+      <tbody>
+        <% branches.forEach(b => { %>
+          <tr>
+            <td class="mono"><%= b.name %></td>
+            <td><%= b.owner_name || '(the team)' %></td>
+            <td class="mono">#<%= b.head_commit_id %></td>
+            <td>
+              <a href="/admin/teams/<%= project.id %>/branches/<%= b.id %>">View files</a>
+              <% if (b.read_only) { %><span class="tag tag-readonly">read-only</span><% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+
+    <h2>Main's files</h2>
+    <% Object.keys(mainFiles).forEach(path => { %>
+      <div class="file-block">
+        <div class="file-name mono"><%= path %></div>
+        <pre class="code"><%= mainFiles[path] || ' ' %></pre>
+      </div>
+    <% }) %>
+
+    <h2>Activity</h2>
+    <ul class="panel plain-list timeline">
+      <% events.forEach(e => { const d = e.data || {}; %>
+        <li>
+          <time datetime="<%= new Date(e.created_at).toISOString() %>"><%= when(e.created_at) %></time>
+          <strong><%= e.actor_name || 'Someone' %></strong>
+          <% if (e.type === 'project_created') { %>created the project with <%= (d.files || []).length %> starter files.
+          <% } else if (e.type === 'member_added') { %>added <%= d.name %> (branch <span class="mono"><%= d.branch %></span>).
+          <% } else if (e.type === 'member_readded') { %>added <%= d.name %> back (branch <span class="mono"><%= d.branch %></span>).
+          <% } else if (e.type === 'member_removed') { %>removed <%= d.name %>; branch <span class="mono"><%= d.branch %></span> is now read-only.
+          <% } else if (e.type === 'roles_changed') { %>changed <%= d.name %>'s roles to <%= (d.to || []).map(r => roleNames[r] || r).join(' and ') %>.
+          <% } else { %><%= e.type %><% } %>
+        </li>
+      <% }) %>
+    </ul>
+  </div>
+
+  <script>
+    (function () {
+      var input = document.getElementById('student-search');
+      var list = document.getElementById('student-list');
+      if (!input || !list) return;
+      input.addEventListener('input', function () {
+        var q = input.value.trim().toLowerCase();
+        var shown = 0;
+        list.querySelectorAll('li').forEach(function (li) {
+          var match = !q || li.dataset.search.indexOf(q) !== -1;
+          li.hidden = !match;
+          if (match) shown++;
+        });
+        document.getElementById('no-match').hidden = shown > 0;
+      });
+    })();
+  </script>
+</body>
+</html>

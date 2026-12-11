@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Team projects — Newborn Swing</title>
+  <%- include('partials/team-nav') %>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing <span class="badge">Teacher</span></h1>
+      <a href="/dashboard" class="back-link">&#8592; Dashboard</a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <div class="page">
+    <div class="page-title">Team projects</div>
+    <div class="page-sub">Each student on a team gets their own branch of the project. Students can't see team projects yet.</div>
+
+    <p><a href="/admin/teams/new" class="btn btn-primary">+ New team project</a></p>
+
+    <% if (!projects.length) { %>
+      <p class="panel">No team projects yet.</p>
+    <% } else { %>
+      <table class="panel" style="padding:0">
+        <thead><tr><th>Project</th><th>Kind</th><th>Members</th><th>Listing directory</th><th>Created</th></tr></thead>
+        <tbody>
+          <% projects.forEach(p => { %>
+            <tr>
+              <td><a href="/admin/teams/<%= p.id %>"><strong><%= p.title %></strong></a></td>
+              <td><%= p.kind %></td>
+              <td><%= p.member_count %></td>
+              <td><%= p.directory_name || '—' %></td>
+              <td><%= new Date(p.created_at).toLocaleDateString('en-US') %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </div>
+</body>
+</html>

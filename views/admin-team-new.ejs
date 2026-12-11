@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New team project — Newborn Swing</title>
+  <%- include('partials/team-nav') %>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing <span class="badge">Teacher</span></h1>
+      <a href="/admin/teams" class="back-link">&#8592; Team projects</a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <div class="page">
+    <div class="page-title">New team project</div>
+    <div class="page-sub">Creating the project makes its <span class="mono">main</span> branch with a first commit of the starter files below.</div>
+
+    <form method="POST" action="/admin/teams" class="panel">
+      <% if (error) { %><p class="error-box"><%= error %></p><% } %>
+
+      <div class="field">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" value="<%= form.title %>" maxlength="100" required>
+      </div>
+
+      <div class="field">
+        <label for="kind">Kind</label>
+        <select id="kind" name="kind">
+          <option value="html" selected>HTML, CSS and JavaScript</option>
+          <option value="python" disabled>Python (coming later)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="dir">Listing directory <span class="req">(optional)</span></label>
+        <div class="help">Link the project to one of your listing directories.</div>
+        <select id="dir" name="listing_directory_id">
+          <option value="">None</option>
+          <% directories.forEach(d => { %>
+            <option value="<%= d.id %>" <%= String(form.listing_directory_id) === String(d.id) ? 'selected' : '' %>><%= d.name %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <h2>Starter files</h2>
+      <% Object.keys(form.files).forEach(path => { %>
+        <div class="field">
+          <label for="file-<%= path %>" class="mono"><%= path %></label>
+          <textarea id="file-<%= path %>" name="file_<%= path %>" class="code-input" spellcheck="false"><%= form.files[path] %></textarea>
+        </div>
+      <% }) %>
+
+      <div class="actions">
+        <button type="submit" class="btn btn-primary">Create team project</button>
+        <a href="/admin/teams" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</body>
+</html>

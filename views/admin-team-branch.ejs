@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= branch.name %> — <%= project.title %> — Newborn Swing</title>
+  <%- include('partials/team-nav') %>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing <span class="badge">Teacher</span></h1>
+      <a href="/admin/teams/<%= project.id %>" class="back-link">&#8592; <%= project.title %></a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <div class="page">
+    <div class="page-title">
+      Branch <span class="mono"><%= branch.name %></span>
+      <% if (branch.read_only) { %><span class="tag tag-readonly">read-only</span><% } %>
+    </div>
+    <div class="page-sub">
+      <% if (branch.owner_user_id) { %>
+        <%= branch.owner_name %>'s working files (what they're editing now, including changes not yet committed).
+      <% } else { %>
+        The team's shared files at main's latest commit (#<%= branch.head_commit_id %>).
+      <% } %>
+      Shown as text; this page never runs the code.
+    </div>
+
+    <% const paths = Object.keys(files); %>
+    <% if (!paths.length) { %>
+      <p class="panel">No files.</p>
+    <% } %>
+    <% paths.forEach(path => { %>
+      <div class="file-block">
+        <div class="file-name mono"><%= path %></div>
+        <pre class="code"><%= files[path] || ' ' %></pre>
+      </div>
+    <% }) %>
+  </div>
+</body>
+</html>

@@ -62,6 +62,7 @@ app.use('/projects', require('./routes/publish'));
 app.use('/projects', require('./routes/listingForm'));
 app.use('/api/progress', require('./routes/progress'));
 app.use('/admin/directories', require('./routes/adminListings'));
+app.use('/admin/teams', require('./routes/adminTeams'));
 app.use('/admin', require('./routes/admin'));
 app.use('/api/upload', require('./routes/upload'));
 app.use('/api/menu', require('./routes/menu'));
