@@ -102,6 +102,37 @@
       <% } %>
     </div>
 
+    <h2 id="pull-requests">Pull requests</h2>
+    <p class="info-box">Students' proposed changes. Reviewing, approving and merging come in the next update; for now you can read them.</p>
+    <% if (!pullRequests.length) { %>
+      <p class="panel muted">No pull requests yet.</p>
+    <% } else { %>
+      <table class="panel" style="padding:0">
+        <thead><tr><th>Author</th><th>Status</th><th>Message and commits</th><th>Files changed</th><th>Updated</th></tr></thead>
+        <tbody>
+          <% pullRequests.forEach(pr => { %>
+            <tr>
+              <td><strong><%= pr.author_name || 'Unknown' %></strong><br><span class="mono muted"><%= pr.branch_name %></span></td>
+              <td><span class="tag tag-pr-<%= pr.status %>"><%= prStatusText[pr.status] || pr.status %></span></td>
+              <td>
+                <a href="/admin/teams/<%= project.id %>/pulls/<%= pr.id %>"><%= pr.message %></a>
+                <% if (pr.commits.length) { %>
+                  <ul class="commit-list">
+                    <% pr.commits.forEach(c => { %><li><span class="mono muted">#<%= c.id %></span> <%= c.message %></li><% }) %>
+                  </ul>
+                <% } %>
+              </td>
+              <td>
+                <% pr.files.forEach(f => { %><div class="mono"><%= f.path %> <span class="muted">(<%= { added: 'new', removed: 'deleted', changed: 'changed' }[f.status] || f.status %>)</span></div><% }) %>
+                <% if (!pr.files.length) { %><span class="muted">None</span><% } %>
+              </td>
+              <td class="muted"><%= when(pr.updated_at) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+
     <h2>Branches</h2>
     <table class="panel" style="padding:0">
       <thead><tr><th>Branch</th><th>Owner</th><th>Head commit</th><th></th></tr></thead>
@@ -138,6 +169,8 @@
           <% } else if (e.type === 'member_added') { %>added <%= d.name %> (branch <span class="mono"><%= d.branch %></span>).
           <% } else if (e.type === 'member_readded') { %>added <%= d.name %> back (branch <span class="mono"><%= d.branch %></span>).
           <% } else if (e.type === 'member_removed') { %>removed <%= d.name %>; branch <span class="mono"><%= d.branch %></span> is now read-only.
+          <% } else if (e.type === 'change_proposed') { %>proposed a change: <q><%= d.message %></q>
+          <% } else if (e.type === 'change_updated') { %>updated their proposed change: <q><%= d.message %></q>
           <% } else if (e.type === 'roles_changed') { %>changed <%= d.name %>'s roles to <%= (d.to || []).map(r => roleNames[r] || r).join(' and ') %>.
           <% } else { %><%= e.type %><% } %>
         </li>

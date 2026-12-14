@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pull request #<%= pr.id %> — <%= project.title %> — Newborn Swing</title>
+  <%- include('partials/team-nav') %>
+  <style>
+    .page { max-width: 1200px; }
+    .pr-layout { display: grid; grid-template-columns: 220px 1fr; gap: 1rem; }
+    .pr-files { list-style: none; }
+    .pr-files button { width: 100%; text-align: left; background: #fff; border: 1px solid #e2e2e2; border-radius: 3px; padding: 0.35rem 0.6rem; margin-bottom: 0.3rem; cursor: pointer; font-family: Consolas, 'Courier New', monospace; font-size: 0.82rem; }
+    .pr-files button.active { background: #2980b9; color: #fff; border-color: #2980b9; }
+    .pr-files .st { font-family: sans-serif; font-size: 0.72rem; opacity: 0.8; margin-left: 0.3rem; }
+    #diff { height: 560px; border: 1px solid #ddd; border-radius: 4px; }
+    .pr-message { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing <span class="badge">Teacher</span></h1>
+      <a href="/admin/teams/<%= project.id %>#pull-requests" class="back-link">&#8592; <%= project.title %></a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <% const when = d => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); %>
+
+  <div class="page">
+    <div class="page-title">Pull request from <%= pr.author_name || 'Unknown' %>
+      <span class="tag tag-pr-<%= pr.status %>"><%= prStatusText[pr.status] || pr.status %></span></div>
+    <div class="page-sub">
+      Branch <span class="mono"><%= pr.branch_name %></span> · opened <%= when(pr.created_at) %> · last updated <%= when(pr.updated_at) %>
+    </div>
+    <p class="info-box">Read-only. Approving, declining and merging come in the next update.</p>
+
+    <div class="panel">
+      <div class="pr-message"><%= pr.message %></div>
+      <% if (pr.commits.length) { %>
+        <ul class="commit-list">
+          <% pr.commits.forEach(c => { %><li><span class="mono muted">#<%= c.id %> · <%= when(c.created_at) %></span> <%= c.message %></li><% }) %>
+        </ul>
+      <% } %>
+    </div>
+
+    <h2>Changes compared with main when the branch started</h2>
+    <% if (!pr.files.length) { %>
+      <p class="panel muted">No file changes.</p>
+    <% } else { %>
+      <div class="pr-layout">
+        <ul class="pr-files" id="pr-files"></ul>
+        <div id="diff" aria-label="Side-by-side diff"></div>
+      </div>
+    <% } %>
+  </div>
+
+  <% if (pr.files.length) { %>
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
+  <script>
+    (function () {
+      var FILES = <%- filesJson %>;
+      var WORDS = { added: 'new', removed: 'deleted', changed: 'changed' };
+      function lang(path) {
+        if (/\.html?$/i.test(path)) return 'html';
+        if (/\.css$/i.test(path)) return 'css';
+        if (/\.js$/i.test(path)) return 'javascript';
+        return 'plaintext';
+      }
+      var list = document.getElementById('pr-files');
+      FILES.forEach(function (f, i) {
+        var li = document.createElement('li');
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = f.path;
+        var st = document.createElement('span');
+        st.className = 'st';
+        st.textContent = WORDS[f.status] || f.status;
+        b.appendChild(st);
+        b.addEventListener('click', function () { show(i); });
+        li.appendChild(b);
+        list.appendChild(li);
+      });
+
+      var editor = null;
+      function show(i) {
+        if (!editor) return;
+        var f = FILES[i];
+        var old = editor.getModel();
+        editor.setModel({
+          original: monaco.editor.createModel(f.before, lang(f.path)),
+          modified: monaco.editor.createModel(f.after, lang(f.path)),
+        });
+        if (old) { old.original.dispose(); old.modified.dispose(); }
+        list.querySelectorAll('button').forEach(function (b, j) { b.classList.toggle('active', j === i); });
+      }
+
+      require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs' } });
+      require(['vs/editor/editor.main'], function () {
+        editor = monaco.editor.createDiffEditor(document.getElementById('diff'), {
+          readOnly: true, originalEditable: false, automaticLayout: true, renderSideBySide: true,
+          minimap: { enabled: false }, scrollBeyondLastLine: false, wordWrap: 'on',
+        });
+        show(0);
+      });
+    })();
+  </script>
+  <% } %>
+</body>
+</html>

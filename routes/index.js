@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
+const team = require('../lib/team');
 const { requireAuth, requireTeacher } = require('../middleware/auth');
 
 router.get('/', (req, res) => {
@@ -41,7 +42,7 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
     }
   }
   try {
-    const [problemResult, seqResult] = await Promise.all([
+    const [problemResult, seqResult, teamProjects] = await Promise.all([
       pool.query(
         `SELECT DISTINCT ON (p.id) p.id, p.title, p.description, p.mode,
                 s.passed_count, s.total_count
@@ -87,6 +88,8 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
          ORDER BY sq.id, sp.position`,
         [req.user.id]
       ),
+      // Current team memberships, for the Team projects link (milestone 4).
+      team.listStudentProjects(req.user.id),
     ]);
 
     const sequenceMap = {};
@@ -111,7 +114,7 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
       }
     }
 
-    res.render('student-dashboard', { problems: problemResult.rows, sequences });
+    res.render('student-dashboard', { problems: problemResult.rows, sequences, hasTeams: teamProjects.length > 0 });
   } catch (err) {
     next(err);
   }

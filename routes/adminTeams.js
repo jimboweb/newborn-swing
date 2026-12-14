@@ -63,6 +63,8 @@ async function renderProject(req, res, status, error) {
   res.status(status).render('admin-team', {
     user: req.user, ...data, roles: team.ROLES,
     students: await team.studentsForProject(data.project.id),
+    pullRequests: await team.listPullRequests(data.project.id),
+    prStatusText: team.PR_STATUS_TEXT,
     message: MESSAGES[req.query.msg] || null, error,
   });
 }
@@ -109,6 +111,22 @@ router.get('/:id/branches/:branchId', async (req, res, next) => {
     if (!data) return res.status(404).send('Branch not found');
     const { rows: [project] } = await pool.query('SELECT id, title FROM team_projects WHERE id = $1', [projectId]);
     res.render('admin-team-branch', { user: req.user, project, ...data });
+  } catch (err) { next(err); }
+});
+
+// A pull request's changes against its base commit, read-only (milestone 4).
+// Approving, declining and merging come in milestone 5.
+router.get('/:id/pulls/:prId', async (req, res, next) => {
+  try {
+    const projectId = id(req.params.id);
+    const pr = projectId && await team.getPullRequest(projectId, id(req.params.prId));
+    if (!pr) return res.status(404).send('Pull request not found');
+    const { rows: [project] } = await pool.query('SELECT id, title FROM team_projects WHERE id = $1', [projectId]);
+    res.render('admin-team-pr', {
+      user: req.user, project, pr, prStatusText: team.PR_STATUS_TEXT,
+      // No "<" at all, so nothing in a file can close the <script> tag.
+      filesJson: JSON.stringify(pr.files).replace(/</g, '\\u003c'),
+    });
   } catch (err) { next(err); }
 });
 

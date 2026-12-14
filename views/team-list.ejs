@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Team projects — Newborn Swing</title>
+  <%- include('partials/team-nav') %>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing</h1>
+      <a href="/dashboard" class="back-link">&#8592; Dashboard</a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <div class="page">
+    <div class="page-title">Team projects</div>
+    <% if (!projects.length) { %>
+      <p class="panel muted">You're not on a team project right now.</p>
+    <% } else { %>
+      <ul class="panel plain-list">
+        <% projects.forEach(p => { %>
+          <li><a href="/team/<%= p.id %>"><%= p.title %></a></li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </div>
+</body>
+</html>

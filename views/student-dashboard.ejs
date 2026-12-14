@@ -66,6 +66,13 @@
       <span class="tile-arrow">›</span>
     </a>
 
+    <% if (typeof hasTeams !== 'undefined' && hasTeams) { %>
+    <a href="/team" class="project-tile">
+      Team projects
+      <span class="tile-arrow">›</span>
+    </a>
+    <% } %>
+
     <% for (const seq of sequences) { %>
     <%   // Open the first problem not yet fully passed; once all are passed, start again at the first for review.
          const isPassed = p => p.total_count > 0 && p.passed_count === p.total_count;

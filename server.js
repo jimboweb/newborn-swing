@@ -16,7 +16,11 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
 app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
+// Team branch files can be up to 200,000 characters (lib/team/files.js), more
+// than the default 100 KB JSON limit; every other route keeps the default.
+const jsonDefault = express.json();
+const jsonTeam = express.json({ limit: '2mb' });
+app.use((req, res, next) => (req.path.startsWith('/team/') ? jsonTeam : jsonDefault)(req, res, next));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Published student sites. Mounted before the session and passport so these
@@ -63,6 +67,7 @@ app.use('/projects', require('./routes/listingForm'));
 app.use('/api/progress', require('./routes/progress'));
 app.use('/admin/directories', require('./routes/adminListings'));
 app.use('/admin/teams', require('./routes/adminTeams'));
+app.use('/team', require('./routes/team'));
 app.use('/admin', require('./routes/admin'));
 app.use('/api/upload', require('./routes/upload'));
 app.use('/api/menu', require('./routes/menu'));
