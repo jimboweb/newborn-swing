@@ -57,6 +57,9 @@
     .test-result.pass { background: #1a3a2a; color: #4ec9b0; }
     .test-result.fail { background: #3a1a1a; color: #f44747; }
     .test-result.hidden { background: #2a2a2a; color: #858585; }
+    .btn-next { background: #8e44ad; color: #fff; text-decoration: none; }
+    .btn-next:hover { background: #9b59b6; }
+    .seq-pos { font-size: 0.75rem; color: #858585; white-space: nowrap; }
     .submit-summary { padding: 0.4rem 0.75rem; font-size: 0.8rem; font-weight: 600; background: #2d2d2d; border-top: 1px solid #3e3e3e; }
   </style>
 </head>
@@ -64,9 +67,17 @@
   <header>
     <a class="btn btn-back" href="/dashboard">← Back</a>
     <h1><%= problem.title %></h1>
+    <% if (sequenceNav) { %><span class="seq-pos">Problem <%= sequenceNav.position %> of <%= sequenceNav.count %></span><% } %>
     <% if (user.role === 'student') { %><a class="btn btn-history" href="/problems/<%= problem.id %>/history">History</a><% } %>
     <button class="btn btn-run" id="run-btn">▶ Run</button>
     <button class="btn btn-submit" id="submit-btn">✓ Submit</button>
+    <% if (sequenceNav) { %>
+    <%# Shown once every test passes: on load if the latest submission already passed, otherwise after a passing submit. %>
+    <a class="btn btn-next" id="next-btn" href="<%= sequenceNav.nextUrl || '/dashboard' %>"
+       <% if (!sequenceNav.passed) { %>style="display:none"<% } %>>
+      <%= sequenceNav.nextUrl ? 'Next problem →' : '✓ Sequence complete' %>
+    </a>
+    <% } %>
   </header>
 
   <div class="main">
@@ -198,6 +209,9 @@
           const allPass = data.passed === data.total;
           summaryEl.textContent = `${data.passed}/${data.total} test cases passed`;
           summaryEl.style.color = allPass ? '#4ec9b0' : '#f44747';
+          // The next problem unlocks only while the latest submission passes everything.
+          const nextBtn = document.getElementById('next-btn');
+          if (nextBtn) nextBtn.style.display = allPass ? '' : 'none';
         } catch (err) {
           resultsEl.innerHTML = `<div class="test-result fail">Request failed: ${err.message}</div>`;
         } finally {

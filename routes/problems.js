@@ -258,13 +258,62 @@ router.get('/:id/submissions/:submissionId', requireAuth, async (req, res, next)
   } catch (err) { next(err); }
 });
 
+// Where this problem sits in a sequence assigned to the student, for the
+// IDE's "Next problem" button. A problem can be in more than one sequence:
+// ?seq=<id> (set by the dashboard tile and the Next button) picks which one,
+// else the lowest-numbered assigned sequence that contains it.
+// Returns null when the problem is in no assigned sequence.
+async function findSequenceNav(studentId, problemId, seqParam) {
+  const wanted = parseInt(seqParam, 10) || null;
+  const seqResult = await pool.query(
+    `SELECT DISTINCT sq.id
+     FROM sequences sq
+     JOIN sequence_assignments sa ON sa.sequence_id = sq.id
+     JOIN sequence_problems sp ON sp.sequence_id = sq.id AND sp.problem_id = $2
+     WHERE (sa.class_id IS NULL AND sa.student_id IS NULL)
+        OR sa.student_id = $1
+        OR EXISTS (SELECT 1 FROM class_members cm WHERE cm.class_id = sa.class_id AND cm.student_id = $1)
+     ORDER BY sq.id`,
+    [studentId, problemId]
+  );
+  if (!seqResult.rows.length) return null;
+  const seqId = seqResult.rows.some(r => r.id === wanted) ? wanted : seqResult.rows[0].id;
+
+  const probs = await pool.query(
+    `SELECT sp.problem_id, sp.position, s.passed_count, s.total_count
+     FROM sequence_problems sp
+     LEFT JOIN LATERAL (
+       SELECT passed_count, total_count FROM submissions
+       WHERE problem_id = sp.problem_id AND student_id = $2
+       ORDER BY created_at DESC LIMIT 1
+     ) s ON true
+     WHERE sp.sequence_id = $1
+     ORDER BY sp.position`,
+    [seqId, studentId]
+  );
+  const idx = probs.rows.findIndex(r => r.problem_id === problemId);
+  const cur = probs.rows[idx];
+  const next = probs.rows[idx + 1];
+  return {
+    sequenceId: seqId,
+    position: idx + 1,
+    count: probs.rows.length,
+    // Same rule as the dashboard: the latest submission passed every test.
+    passed: cur.total_count > 0 && cur.passed_count === cur.total_count,
+    nextUrl: next ? `/problems/${next.problem_id}?seq=${seqId}` : null,
+  };
+}
+
 router.get('/:id', requireAuth, async (req, res, next) => {
   try {
     const result = await pool.query('SELECT * FROM problems WHERE id = $1', [req.params.id]);
     if (!result.rows.length) return res.status(404).send('Problem not found');
     if (result.rows[0].mode === 'spec') return res.redirect(`/spec/problems/${req.params.id}`);
     if (result.rows[0].mode === 'open_spec') return res.redirect(`/open-spec/problems/${req.params.id}`);
-    res.render('ide', { user: req.user, problem: result.rows[0] });
+    const sequenceNav = req.user.role === 'student'
+      ? await findSequenceNav(req.user.id, result.rows[0].id, req.query.seq)
+      : null;
+    res.render('ide', { user: req.user, problem: result.rows[0], sequenceNav });
   } catch (err) {
     next(err);
   }

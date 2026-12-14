@@ -67,8 +67,10 @@
     </a>
 
     <% for (const seq of sequences) { %>
-    <%   const first = seq.problems[0]; %>
-    <a href="<%= first ? `/problems/${first.id}` : '#' %>" class="project-tile">
+    <%   // Open the first problem not yet fully passed; once all are passed, start again at the first for review.
+         const isPassed = p => p.total_count > 0 && p.passed_count === p.total_count;
+         const target = seq.problems.find(p => !isPassed(p)) || seq.problems[0]; %>
+    <a href="<%= target ? `/problems/${target.id}?seq=${seq.id}` : '#' %>" class="project-tile">
       <%= seq.title %>
       <span class="tile-arrow">›</span>
     </a>
