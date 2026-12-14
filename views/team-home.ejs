@@ -16,6 +16,12 @@
     .pr-merged { color: #1e6b37; }
     .pr-declined { color: #777; }
     .pr-message { white-space: pre-wrap; margin-top: 0.3rem; }
+    .pr-pinned { white-space: pre-wrap; margin-top: 0.5rem; border-left: 4px solid #c0392b; background: #fdf3f1; padding: 0.5rem 0.75rem; border-radius: 0 4px 4px 0; }
+    .pr-pinned.declined { border-left-color: #777; background: #f5f5f5; }
+    .pr-notice { margin-top: 0.4rem; }
+    .unread { font-weight: 700; color: #2c5577; }
+    .pr-list li { padding: 0.35rem 0; border-bottom: 1px solid #f2f2f2; font-size: 0.9rem; }
+    .pr-list .pr-message { display: inline; margin: 0; }
     .main-files { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     .main-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.5rem; }
     .main-tabs button { background: #fff; border: 1px solid #ccc; border-radius: 3px; padding: 0.2rem 0.6rem; font-size: 0.82rem; cursor: pointer; font-family: Consolas, 'Courier New', monospace; }
@@ -52,6 +58,7 @@
         <a class="btn btn-primary" href="/team/<%= project.id %>/branch">Go to my branch</a>
         <span class="muted">Your branch: <span class="mono"><%= branch.name %></span></span>
       <% } %>
+      <% if (canReview) { %><a class="btn" href="/team/<%= project.id %>/reviews">Review queue</a><% } %>
     </div>
 
     <h2>Members</h2>
@@ -67,12 +74,50 @@
 
     <h2>My pull request</h2>
     <div class="panel">
-      <% if (!pr) { %>
+      <% if (!myPr) { %>
         <span class="muted">No pull request yet. Make changes on your branch, then click Propose change.</span>
       <% } else { %>
-        <span class="pr-status pr-<%= pr.status %>"><%= prStatusText[pr.status] || pr.status %></span>
-        <span class="muted"> · last updated <%= when(pr.updated_at) %></span>
-        <div class="pr-message"><%= pr.message %></div>
+        <%
+          const myStatus = {
+            open: myPr.needsPull ? "Your pull request can't be merged until you pull main into your branch." : 'Pull request open: waiting for review',
+            changes_requested: 'Changes requested',
+            merged: 'Your change was merged into main',
+            declined: 'Your pull request was declined',
+          }[myPr.status] || myPr.status;
+        %>
+        <span class="pr-status pr-<%= myPr.status %>"><%= myStatus %></span>
+        <span class="muted"> · last updated <%= when(myPr.updated_at) %></span>
+        · <a href="<%= myPr.url %>">View pull request</a>
+        <% if (myPr.unread) { %><span class="unread"> · <%= myPr.unread %> unread <%= myPr.unread === 1 ? 'comment' : 'comments' %></span><% } %>
+        <div class="pr-message"><%= myPr.message %></div>
+        <% if (myPr.pinned) { %>
+          <div class="pr-pinned <%= myPr.status %>"><strong><%= myPr.pinned.who %> <%= myPr.status === 'declined' ? 'declined it' : 'asked for changes' %>:</strong> <%= myPr.pinned.body %></div>
+        <% } %>
+        <% if (myPr.status === 'changes_requested') { %>
+          <p class="pr-notice muted">Change your branch, then propose again: that sends it back for review.</p>
+        <% } else if (myPr.status === 'declined') { %>
+          <p class="pr-notice muted">Your work is still on your branch. You can change it and propose again.</p>
+        <% } else if (myPr.status === 'merged') { %>
+          <p class="pr-notice muted">Your next proposal starts a new pull request.</p>
+        <% } %>
+      <% } %>
+    </div>
+
+    <h2>Team pull requests</h2>
+    <div class="panel">
+      <% if (!pullRequests.length) { %>
+        <span class="muted">None yet.</span>
+      <% } else { %>
+        <ul class="plain-list pr-list">
+          <% pullRequests.forEach(p => { %>
+            <li>
+              <span class="tag tag-pr-<%= p.status %>"><%= prStatusText[p.status] || p.status %></span>
+              <a href="/team/<%= project.id %>/pr/<%= p.id %>" class="pr-message"><%= p.message %></a>
+              <span class="muted"> · <%= p.author_name || 'Unknown' %> · <%= when(p.updated_at) %></span>
+              <% if (p.unread) { %><span class="unread"> · <%= p.unread %> unread</span><% } %>
+            </li>
+          <% }) %>
+        </ul>
       <% } %>
     </div>
 

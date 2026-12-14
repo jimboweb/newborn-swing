@@ -114,20 +114,11 @@ router.get('/:id/branches/:branchId', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// A pull request's changes against its base commit, read-only (milestone 4).
-// Approving, declining and merging come in milestone 5.
-router.get('/:id/pulls/:prId', async (req, res, next) => {
-  try {
-    const projectId = id(req.params.id);
-    const pr = projectId && await team.getPullRequest(projectId, id(req.params.prId));
-    if (!pr) return res.status(404).send('Pull request not found');
-    const { rows: [project] } = await pool.query('SELECT id, title FROM team_projects WHERE id = $1', [projectId]);
-    res.render('admin-team-pr', {
-      user: req.user, project, pr, prStatusText: team.PR_STATUS_TEXT,
-      // No "<" at all, so nothing in a file can close the <script> tag.
-      filesJson: JSON.stringify(pr.files).replace(/</g, '\\u003c'),
-    });
-  } catch (err) { next(err); }
+// Milestone 4's read-only pull request page is now the shared review page.
+router.get('/:id/pulls/:prId', (req, res) => {
+  const projectId = id(req.params.id), prId = id(req.params.prId);
+  if (!projectId || !prId) return res.status(404).send('Pull request not found');
+  res.redirect(`/team/${projectId}/pr/${prId}`);
 });
 
 module.exports = router;

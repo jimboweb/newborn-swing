@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pull request #<%= pr.id %> — <%= project.title %> — Newborn Swing</title>
+  <%- include('partials/team-nav') %>
+  <style>
+    .page { max-width: 1200px; }
+    .pr-title { white-space: pre-wrap; }
+    .pr-layout { display: grid; grid-template-columns: 220px 1fr; gap: 1rem; }
+    .pr-files { list-style: none; }
+    .pr-files button, .page-pick button { width: 100%; text-align: left; background: #fff; border: 1px solid #e2e2e2; border-radius: 3px; padding: 0.35rem 0.6rem; margin-bottom: 0.3rem; cursor: pointer; font-family: Consolas, 'Courier New', monospace; font-size: 0.82rem; }
+    .pr-files button.active, .page-pick button.active { background: #2980b9; color: #fff; border-color: #2980b9; }
+    .pr-files .st { font-family: sans-serif; font-size: 0.72rem; opacity: 0.8; margin-left: 0.3rem; }
+    #diff { height: 520px; border: 1px solid #ddd; border-radius: 4px; }
+    .tag-needs-pull { background: #fdecea; color: #a12a1c; }
+    .preview-tabs { display: flex; gap: 0.3rem; margin-bottom: 0.5rem; }
+    .preview-tabs button { background: #fff; border: 1px solid #ccc; border-radius: 3px 3px 0 0; padding: 0.35rem 0.9rem; cursor: pointer; font-size: 0.88rem; }
+    .preview-tabs button.active { background: #2c3e50; color: #fff; border-color: #2c3e50; }
+    .preview-layout { display: grid; grid-template-columns: 180px 1fr; gap: 1rem; }
+    .page-pick { list-style: none; }
+    #pr-preview { width: 100%; height: 460px; border: 1px solid #ddd; border-radius: 4px; background: #fff; }
+    .cant-merge { border: 1px solid #f0c3bd; background: #fdf3f1; color: #7d2116; border-radius: 4px; padding: 1rem; }
+    .thread { list-style: none; }
+    .thread li { border: 1px solid #e6e6e6; border-radius: 4px; padding: 0.6rem 0.8rem; margin-bottom: 0.5rem; background: #fff; }
+    .thread li.decision { border-left: 4px solid #2980b9; background: #f6f9fc; }
+    .thread li.decision-changes { border-left-color: #c0392b; }
+    .thread li.decision-decline { border-left-color: #777; }
+    .thread li.decision-approve { border-left-color: #27ae60; }
+    .thread .meta { font-size: 0.8rem; color: #777; margin-bottom: 0.2rem; }
+    .thread .body { white-space: pre-wrap; }
+    textarea.comment-box { width: 100%; min-height: 80px; font: inherit; padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px; }
+    .review-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; align-items: center; }
+    .btn-approve { background: #27ae60; color: #fff; }
+    .btn-changes { background: #c0392b; color: #fff; }
+    .btn-decline { background: #666; color: #fff; }
+    .review-buttons button:disabled { opacity: 0.45; cursor: default; }
+    .form-status { margin-top: 0.4rem; font-size: 0.88rem; }
+    .form-status.error { color: #c0392b; }
+    @media (max-width: 800px) { .pr-layout, .preview-layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing<% if (isTeacher) { %> <span class="badge">Teacher</span><% } %></h1>
+      <a href="<%= back.href %>" class="back-link">&#8592; <%= back.text %></a>
+      <% if (canSeeQueue) { %><a href="/team/<%= project.id %>/reviews" class="back-link">Review queue</a><% } %>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <%
+    const when = d => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const WORDS = { added: 'new', removed: 'deleted', changed: 'changed' };
+  %>
+
+  <div class="page">
+    <div class="page-title pr-title"><%= pr.message %></div>
+    <div class="page-sub">
+      Pull request #<%= pr.id %> from <strong><%= authorName %></strong>
+      · branch <span class="mono"><%= pr.branch_name %></span>
+      · <span class="tag tag-pr-<%= pr.status %>"><%= prStatusText[pr.status] || pr.status %></span>
+      <% if (needsPull) { %><span class="tag tag-needs-pull">Needs pull by author</span><% } %>
+    </div>
+
+    <div class="panel">
+      <strong>Commits</strong>
+      <ul class="commit-list">
+        <% pr.commits.forEach(c => { %><li><span class="mono muted">#<%= c.id %> · <%= when(c.created_at) %></span> <span class="pr-title"><%= c.message %></span><% if (c.brought_in_main) { %> <span class="muted brought-in">· also brought in changes from main</span><% } %></li><% }) %>
+        <% if (!pr.commits.length) { %><li class="muted">None.</li><% } %>
+      </ul>
+    </div>
+
+    <h2>Changes</h2>
+    <p class="muted" style="margin-bottom:0.5rem">Compared with main when this branch started.</p>
+    <% if (!pr.files.length) { %>
+      <p class="panel muted">No file changes.</p>
+    <% } else { %>
+      <div class="pr-layout">
+        <ul class="pr-files" id="pr-files">
+          <% pr.files.forEach((f, i) => { %>
+            <li><button type="button" data-i="<%= i %>"><%= f.path %><span class="st"><%= WORDS[f.status] || f.status %></span></button></li>
+          <% }) %>
+        </ul>
+        <div id="diff" aria-label="Side-by-side diff"></div>
+      </div>
+    <% } %>
+
+    <h2>Before and after</h2>
+    <div class="preview-tabs" role="tablist">
+      <button type="button" id="tab-main" role="tab" data-which="main">Main now</button>
+      <% if (pr.status !== 'merged') { %>
+        <button type="button" id="tab-change" role="tab" data-which="change">With this change</button>
+      <% } %>
+    </div>
+    <div id="cant-merge" class="cant-merge" hidden>
+      <strong>This change can't be merged until its author pulls.</strong>
+      It changes the same parts of <% conflictPaths.forEach((p, i) => { %><%= i ? ', ' : '' %><span class="mono"><%= p %></span><% }) %>
+      as changes already in main. Its author needs to pull main into their branch first.
+    </div>
+    <div class="preview-layout" id="preview-area">
+      <ul class="page-pick" id="page-pick" aria-label="Pages"></ul>
+      <iframe id="pr-preview" title="Preview"
+              sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox"></iframe>
+    </div>
+
+    <h2>Discussion</h2>
+    <ul class="thread" id="thread">
+      <% thread.forEach(item => { %>
+        <% if (item.kind === 'decision') { %>
+          <li class="decision decision-<%= item.decision %>">
+            <div class="meta"><time datetime="<%= new Date(item.created_at).toISOString() %>"><%= when(item.created_at) %></time></div>
+            <div class="body"><strong><%= item.who %> <%= decisionWords[item.decision] || item.decision %></strong><%= item.body ? ': ' + item.body : '' %></div>
+          </li>
+        <% } else { %>
+          <li>
+            <div class="meta"><strong><%= item.who %></strong> · <time datetime="<%= new Date(item.created_at).toISOString() %>"><%= when(item.created_at) %></time></div>
+            <div class="body"><%= item.body %></div>
+          </li>
+        <% } %>
+      <% }) %>
+      <% if (!thread.length) { %><li class="muted">No comments yet.</li><% } %>
+    </ul>
+
+    <% if (canComment) { %>
+      <div class="panel">
+        <label for="comment-body"><strong>Add a comment</strong></label>
+        <textarea id="comment-body" class="comment-box" maxlength="<%= maxComment %>" placeholder="Everyone on the team can read this."></textarea>
+        <div class="review-buttons"><button type="button" class="btn btn-primary" id="comment-btn">Comment</button></div>
+        <div class="form-status" id="comment-status" aria-live="polite"></div>
+      </div>
+    <% } else { %>
+      <p class="muted">You can read this discussion, but not add to it.</p>
+    <% } %>
+
+    <% if (canDecide || canReopen) { %>
+      <h2>Review</h2>
+      <div class="panel">
+        <label for="review-comment"><strong>Your review</strong></label>
+        <textarea id="review-comment" class="comment-box" maxlength="<%= maxComment %>"
+                  placeholder="Required to ask for changes or decline: say what needs to change. Optional when approving."></textarea>
+        <div class="review-buttons">
+          <% if (canDecide) { %>
+            <button type="button" class="btn btn-approve" id="approve-btn" disabled>Approve and merge</button>
+            <button type="button" class="btn btn-changes" data-decision="changes">Ask for changes</button>
+            <button type="button" class="btn btn-decline" data-decision="decline">Decline</button>
+            <span class="muted" id="approve-hint"><%= needsPull ? "Can't merge: it needs a pull by its author." : 'Open "With this change" to try the program before approving.' %></span>
+          <% } %>
+          <% if (canReopen) { %>
+            <button type="button" class="btn btn-primary" id="reopen-btn">Reopen</button>
+          <% } %>
+        </div>
+        <div class="form-status" id="review-status" aria-live="polite"></div>
+      </div>
+    <% } else if (decisionBlock && canSeeQueue) { %>
+      <p class="info-box"><%= decisionBlock %></p>
+    <% } %>
+  </div>
+
+  <script src="/js/preview-frame.js"></script>
+  <script src="/js/preview-doc.js"></script>
+  <script>
+    (function () {
+      var PAGE = window.PR_PAGE = <%- pageJson %>;
+      var NEEDS_PULL = <%- JSON.stringify(!!needsPull) %>;
+      var base = '/team/' + PAGE.projectId + '/pr/' + PAGE.prId;
+      var has = function (m, k) { return !!m && Object.prototype.hasOwnProperty.call(m, k); };
+
+      // ── Before and after previews: always a fresh sandboxed frame ──
+      var which = 'main', page = null, watchdog = null, openedWithChange = false;
+      function currentFiles() { return which === 'main' ? PAGE.mainFiles : PAGE.withChange; }
+      function htmlPages(files) { return Object.keys(files || {}).filter(function (p) { return /\.html?$/i.test(p); }).sort(); }
+
+      function showPreview() {
+        var files = currentFiles();
+        var cant = which === 'change' && !files;
+        document.getElementById('cant-merge').hidden = !cant;
+        document.getElementById('preview-area').hidden = cant;
+        if (cant) return;
+        var pages = htmlPages(files);
+        if (!has(files, page)) page = has(files, 'index.html') ? 'index.html' : pages[0];
+        var pick = document.getElementById('page-pick');
+        pick.replaceChildren.apply(pick, pages.map(function (p) {
+          var li = document.createElement('li');
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = p;
+          b.classList.toggle('active', p === page);
+          b.addEventListener('click', function () { page = p; showPreview(); });
+          li.appendChild(b);
+          return li;
+        }));
+        clearTimeout(watchdog);
+        var frame = document.getElementById('pr-preview');
+        if (!page) { PreviewFrame.replace(frame, '<html><body style="font-family:sans-serif;padding:1rem;color:#777">No HTML pages.</body></html>'); return; }
+        var doc = PreviewDoc.build(files, page);
+        PreviewFrame.replace(frame, doc.html);
+        if (doc.hasScripts) {
+          watchdog = setTimeout(function () {
+            PreviewFrame.replace(document.getElementById('pr-preview'),
+              '<html><body style="font-family:sans-serif;padding:1rem;color:#c0392b">Preview stopped: a script might have an infinite loop.</body></html>');
+          }, 5000);
+        }
+      }
+
+      function selectTab(w) {
+        which = w;
+        document.querySelectorAll('.preview-tabs button').forEach(function (b) {
+          var on = b.dataset.which === w;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', String(on));
+        });
+        if (w === 'change' && PAGE.withChange) {
+          openedWithChange = true;
+          var approve = document.getElementById('approve-btn');
+          if (approve && !NEEDS_PULL) {
+            approve.disabled = false;
+            document.getElementById('approve-hint').textContent = '';
+          }
+        }
+        showPreview();
+      }
+      document.querySelectorAll('.preview-tabs button').forEach(function (b) {
+        b.addEventListener('click', function () { selectTab(b.dataset.which); });
+      });
+
+      window.addEventListener('message', function (e) {
+        var f = document.getElementById('pr-preview');
+        if (!f || e.source !== f.contentWindow) return;
+        var d = e.data;
+        if (!d || typeof d !== 'object') return;
+        if (d.type === 'preview-ready') { clearTimeout(watchdog); return; }
+        if (d.__previewNav === true && d.kind === 'internal' && typeof d.href === 'string') {
+          var target = d.href.slice(0, 300).split('#')[0].split('?')[0].replace(/^\.\//, '');
+          if (has(currentFiles(), target)) { page = target; showPreview(); }
+        }
+      });
+      selectTab('main');
+
+      // ── Comments and decisions ──
+      function status(id, text, isError) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = text || '';
+        el.className = 'form-status' + (isError ? ' error' : '');
+      }
+      function post(path, body, statusId, buttons) {
+        buttons.forEach(function (b) { if (b) b.disabled = true; });
+        status(statusId, 'Saving…');
+        return fetch(base + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }).then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            if (res.ok) { location.reload(); return; }
+            status(statusId, data.error || 'Something went wrong. Try again.', true);
+            if (data.reload || data.needsPull) { setTimeout(function () { location.reload(); }, 2500); return; }
+            buttons.forEach(function (b) { if (b) b.disabled = false; });
+            var approve = document.getElementById('approve-btn');
+            if (approve && !(openedWithChange && !NEEDS_PULL)) approve.disabled = true;
+          });
+        }).catch(function () {
+          status(statusId, 'Could not reach the server. Try again.', true);
+          buttons.forEach(function (b) { if (b) b.disabled = false; });
+        });
+      }
+
+      var commentBtn = document.getElementById('comment-btn');
+      if (commentBtn) commentBtn.addEventListener('click', function () {
+        var box = document.getElementById('comment-body');
+        if (!box.value.trim()) { status('comment-status', 'Write a comment first.', true); box.focus(); return; }
+        post('/comments', { body: box.value }, 'comment-status', [commentBtn]);
+      });
+
+      var reviewButtons = Array.prototype.slice.call(document.querySelectorAll('.review-buttons button[data-decision], #approve-btn, #reopen-btn'));
+      document.querySelectorAll('button[data-decision]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var box = document.getElementById('review-comment');
+          if (!box.value.trim()) {
+            status('review-status', 'Write a comment saying what needs to change, so the author knows what to do.', true);
+            box.focus();
+            return;
+          }
+          post('/' + b.dataset.decision, { comment: box.value, prHead: PAGE.prHead }, 'review-status', reviewButtons);
+        });
+      });
+      var approveBtn = document.getElementById('approve-btn');
+      if (approveBtn) approveBtn.addEventListener('click', function () {
+        if (!openedWithChange) return;
+        post('/approve', {
+          comment: document.getElementById('review-comment').value,
+          mainHead: PAGE.mainHead, prHead: PAGE.prHead, ranProgram: true,
+        }, 'review-status', reviewButtons);
+      });
+      var reopenBtn = document.getElementById('reopen-btn');
+      if (reopenBtn) reopenBtn.addEventListener('click', function () {
+        post('/reopen', { comment: document.getElementById('review-comment').value }, 'review-status', reviewButtons);
+      });
+    })();
+  </script>
+
+  <% if (pr.files.length) { %>
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
+  <script>
+    (function () {
+      var FILES = window.PR_PAGE.files;
+      function lang(path) {
+        if (/\.html?$/i.test(path)) return 'html';
+        if (/\.css$/i.test(path)) return 'css';
+        if (/\.js$/i.test(path)) return 'javascript';
+        return 'plaintext';
+      }
+      var list = document.getElementById('pr-files');
+      var editor = null;
+      function show(i) {
+        if (!editor) return;
+        var f = FILES[i];
+        var old = editor.getModel();
+        editor.setModel({
+          original: monaco.editor.createModel(f.before, lang(f.path)),
+          modified: monaco.editor.createModel(f.after, lang(f.path)),
+        });
+        if (old) { old.original.dispose(); old.modified.dispose(); }
+        list.querySelectorAll('button').forEach(function (b, j) { b.classList.toggle('active', j === i); });
+      }
+      list.querySelectorAll('button').forEach(function (b) {
+        b.addEventListener('click', function () { show(Number(b.dataset.i)); });
+      });
+      require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs' } });
+      require(['vs/editor/editor.main'], function () {
+        editor = monaco.editor.createDiffEditor(document.getElementById('diff'), {
+          readOnly: true, originalEditable: false, automaticLayout: true, renderSideBySide: true,
+          minimap: { enabled: false }, scrollBeyondLastLine: false, wordWrap: 'on',
+        });
+        show(0);
+      });
+    })();
+  </script>
+  <% } %>
+</body>
+</html>

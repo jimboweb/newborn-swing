@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Review queue — <%= project.title %> — Newborn Swing</title>
+  <%- include('partials/team-nav') %>
+  <style>
+    .page { max-width: 1000px; }
+    .queue td { vertical-align: top; }
+    .tag-updated { background: #e6f0fb; color: #1d4f80; }
+    .tag-needs-pull { background: #fdecea; color: #a12a1c; }
+    .tag-mine { background: #f0f0f0; color: #555; }
+    .unread { font-weight: 700; color: #2c5577; }
+  </style>
+</head>
+<body>
+  <nav class="topnav">
+    <div class="topnav-left">
+      <h1>Newborn Swing<% if (isTeacher) { %> <span class="badge">Teacher</span><% } %></h1>
+      <a href="<%= back.href %>" class="back-link">&#8592; <%= back.text %></a>
+    </div>
+    <span class="topnav-right"><%= user.name %> &nbsp;|&nbsp; <a href="/auth/logout">Sign out</a></span>
+  </nav>
+
+  <% const when = d => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); %>
+
+  <div class="page">
+    <div class="page-title">Review queue</div>
+    <div class="page-sub"><%= project.title %> · open pull requests, oldest first</div>
+
+    <% if (!prs.length) { %>
+      <p class="panel muted">Nothing waiting for review.</p>
+    <% } else { %>
+      <table class="panel queue" style="padding:0">
+        <thead><tr><th>Change</th><th>Author</th><th>Files</th><th>Proposed</th><th>Comments</th></tr></thead>
+        <tbody>
+          <% prs.forEach(pr => { %>
+            <tr>
+              <td>
+                <a href="/team/<%= project.id %>/pr/<%= pr.id %>"><%= pr.message %></a>
+                <div>
+                  <% if (pr.mine) { %><span class="tag tag-mine" title="You can open it as its author, but not review it">Yours: someone else reviews it</span><% } %>
+                  <% if (pr.updated) { %><span class="tag tag-updated" title="Changed since you last made a decision on it">Updated</span><% } %>
+                  <% if (pr.needsPull) { %><span class="tag tag-needs-pull" title="Merging it into main now would conflict">Needs pull by author</span><% } %>
+                </div>
+              </td>
+              <td><%= pr.author_name || 'Unknown' %></td>
+              <td><%= pr.filesChanged %></td>
+              <td class="muted"><%= when(pr.created_at) %></td>
+              <td><% if (pr.unread) { %><span class="unread"><%= pr.unread %> unread</span><% } else { %><span class="muted">None unread</span><% } %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </div>
+</body>
+</html>

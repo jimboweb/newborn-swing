@@ -1,9 +1,13 @@
 // Student team projects (briefs/newborn-swing-brief-milestone-4-student-branch.md).
 //
 // Every /team/:id route first loads the caller's membership of that project.
-// Anyone who was never a member gets 404, teachers included (they use
-// /admin/teams). A removed member can still open the team home and their
-// branch, read-only; every write refuses them with 403.
+// Anyone who was never a member gets 404. A removed member can still open the
+// team home and their branch, read-only; every write refuses them with 403.
+//
+// Review routes (milestone 5: /team/:id/reviews and /team/:id/pr/...) are
+// also open to the teacher, who isn't a member; every other route is for
+// members only. Who may review, comment or view is checked in
+// lib/team/review.js on every request.
 //
 // Branch routes have no branch id in them: they always act on the caller's
 // own branch, so another student's branch can't be reached from here.
@@ -22,9 +26,19 @@ const inlineJson = value => JSON.stringify(value).replace(/</g, '\\u003c');
 function apiError(res, err, next) {
   if (err instanceof team.TeamForbidden) return res.status(403).json({ error: err.message });
   if (err instanceof team.TeamError) {
-    const status = err.code === 'not_found' ? 404 : err.code === 'conflict' ? 409 : 400;
-    return res.status(status).json({ error: err.message });
+    if (err.code === 'not_found') return res.status(404).json({ error: err.message });
+    if (err.code === 'stale') return res.status(409).json({ error: err.message, reload: true });
+    if (err.code === 'needs_pull') return res.status(409).json({ error: err.message, needsPull: true });
+    if (err.code === 'restart') return res.status(409).json({ error: err.message, restart: true });
+    if (err.code === 'conflict') return res.status(409).json({ error: err.message });
+    return res.status(400).json({ error: err.message });
   }
+  next(err);
+}
+
+// Same, for pages: a short plain-text answer.
+function pageError(res, err, next) {
+  if (err instanceof team.TeamForbidden) return res.status(403).send(err.message);
   next(err);
 }
 
@@ -37,19 +51,29 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Loads req.team (the caller's membership) or answers 404.
+// Loads req.access (review access: members and the teacher) and req.team
+// (the caller's membership, null for the teacher), or answers 404.
 router.use('/:id', async (req, res, next) => {
   try {
     const projectId = Number(req.params.id);
-    const ctx = Number.isInteger(projectId) && projectId > 0 ? await team.membership(projectId, req.user.id) : null;
-    if (!ctx) return notFound(res);
-    req.team = ctx;
+    if (!Number.isInteger(projectId) || projectId <= 0) return notFound(res);
+    const access = await team.reviewAccess(projectId, req.user);
+    if (!access) return notFound(res);
+    req.access = access;
+    req.team = access.isTeacher ? null : await team.membership(projectId, req.user.id);
+    if (!access.isTeacher && !req.team) return notFound(res);
     next();
   } catch (err) { next(err); }
 });
 
+// Member-only routes: the team home and the branch.
+function memberOnly(req, res, next) {
+  if (!req.team) return notFound(res);
+  next();
+}
+
 // GET /team/:id: the team home.
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', memberOnly, async (req, res, next) => {
   try {
     const ctx = req.team;
     const home = await team.teamHome(ctx);
@@ -59,6 +83,9 @@ router.get('/:id', async (req, res, next) => {
       branch: ctx.branch,
       readOnlyText: ctx.readOnlyReason ? team.READ_ONLY_TEXT[ctx.readOnlyReason] : null,
       ...home,
+      myPr: await team.studentPrView(ctx, home.pr),
+      pullRequests: await team.teamPullRequests(ctx),
+      canReview: team.canSeeQueue(req.access),
       prStatusText: team.PR_STATUS_TEXT,
       mainFilesJson: inlineJson(home.mainFiles),
     });
@@ -66,12 +93,15 @@ router.get('/:id', async (req, res, next) => {
 });
 
 // GET /team/:id/branch: the project IDE on the caller's working files.
-router.get('/:id/branch', async (req, res, next) => {
+router.get('/:id/branch', memberOnly, async (req, res, next) => {
   try {
     const ctx = req.team;
     if (!ctx.branch) return notFound(res);
-    const { headFiles, workingFiles } = await team.branchChanges(ctx);
-    const pr = await team.latestPullRequest(ctx.branch.id);
+    const { headFiles, workingFiles, baseFiles } = await team.branchChanges(ctx);
+    const pr = await team.studentPrView(ctx, await team.latestPullRequest(ctx.branch.id));
+    // Main's new changes, for the Pull banner (milestone 6). Read-only
+    // branches can't pull, so they don't get one.
+    const behind = ctx.readOnlyReason ? null : await team.newChanges(ctx);
     // working_files has no id column; the IDE keys files by a number, so
     // number them here. The server only ever goes by path.
     const files = Object.keys(workingFiles).sort().map((path, i) => ({ id: i + 1, path, content: workingFiles[path] }));
@@ -89,7 +119,12 @@ router.get('/:id/branch', async (req, res, next) => {
         base: `/team/${ctx.project.id}/branch`,
         branchName: ctx.branch.name,
         headFiles,
-        pr: pr && { status: pr.status, updated_at: pr.updated_at },
+        // Main's version from the last pull, when the branch has pulled since
+        // its last proposal: files that match it came from main.
+        baseFiles,
+        behind: behind && behind.behind ? behind : null,
+        justPulled: req.query.pulled === '1',
+        pr,
         readOnlyText: ctx.readOnlyReason ? team.READ_ONLY_TEXT[ctx.readOnlyReason] : null,
         minMessage: team.MIN_MESSAGE,
         maxMessage: team.MAX_MESSAGE,
@@ -99,14 +134,14 @@ router.get('/:id/branch', async (req, res, next) => {
 });
 
 // POST /team/:id/branch/files { path }: a new empty file.
-router.post('/:id/branch/files', async (req, res, next) => {
+router.post('/:id/branch/files', memberOnly, async (req, res, next) => {
   try {
     res.json(await team.createWorkingFile(req.team, (req.body || {}).path));
   } catch (err) { apiError(res, err, next); }
 });
 
 // PATCH /team/:id/branch/files/:path { content } autosaves; { path } renames.
-router.patch('/:id/branch/files/:path', async (req, res, next) => {
+router.patch('/:id/branch/files/:path', memberOnly, async (req, res, next) => {
   try {
     const body = req.body || {};
     if (body.content !== undefined) {
@@ -120,16 +155,36 @@ router.patch('/:id/branch/files/:path', async (req, res, next) => {
   } catch (err) { apiError(res, err, next); }
 });
 
-router.delete('/:id/branch/files/:path', async (req, res, next) => {
+router.delete('/:id/branch/files/:path', memberOnly, async (req, res, next) => {
   try {
     await team.deleteWorkingFile(req.team, req.params.path);
     res.json({ ok: true });
   } catch (err) { apiError(res, err, next); }
 });
 
+// POST /team/:id/branch/pull: merge main into the caller's branch. Answers
+// { pulled }, { upToDate }, or { conflicts, mainHead, token } for the
+// conflict screen (nothing is written when there are conflicts).
+router.post('/:id/branch/pull', memberOnly, async (req, res, next) => {
+  try {
+    res.json(await team.startPull({ projectId: req.team.project.id, userId: req.user.id }));
+  } catch (err) { apiError(res, err, next); }
+});
+
+// POST /team/:id/branch/pull/resolve { mainHead, token, resolutions }
+router.post('/:id/branch/pull/resolve', memberOnly, async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    res.json(await team.resolvePull({
+      projectId: req.team.project.id, userId: req.user.id,
+      mainHead: body.mainHead, token: body.token, resolutions: body.resolutions,
+    }));
+  } catch (err) { apiError(res, err, next); }
+});
+
 // GET /team/:id/branch/changes: changed files with both versions, for the
 // Propose dialog.
-router.get('/:id/branch/changes', async (req, res, next) => {
+router.get('/:id/branch/changes', memberOnly, async (req, res, next) => {
   try {
     const { changes } = await team.branchChanges(req.team);
     res.json({ changes });
@@ -137,12 +192,98 @@ router.get('/:id/branch/changes', async (req, res, next) => {
 });
 
 // POST /team/:id/branch/propose { message }
-router.post('/:id/branch/propose', async (req, res, next) => {
+router.post('/:id/branch/propose', memberOnly, async (req, res, next) => {
   try {
     const { pr, headFiles } = await team.propose({
       projectId: req.team.project.id, userId: req.user.id, message: (req.body || {}).message,
     });
-    res.json({ pr: { status: pr.status, updated_at: pr.updated_at }, headFiles });
+    res.json({ pr: await team.studentPrView(req.team, pr), headFiles });
+  } catch (err) { apiError(res, err, next); }
+});
+
+// ── Review and merge (milestone 5) ──
+
+const prId = req => {
+  const n = Number(req.params.prId);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+// The way back from review pages: the teacher's project page, or the team home.
+const backLink = (req) => (req.access.isTeacher
+  ? { href: `/admin/teams/${req.access.project.id}#pull-requests`, text: req.access.project.title }
+  : { href: `/team/${req.access.project.id}`, text: req.access.project.title });
+
+// GET /team/:id/reviews: open pull requests, oldest first.
+router.get('/:id/reviews', async (req, res, next) => {
+  try {
+    if (!team.canSeeQueue(req.access)) return res.status(403).send('Only reviewers and the teacher can see the review queue.');
+    res.render('team-reviews', {
+      user: req.user, project: req.access.project, isTeacher: req.access.isTeacher, back: backLink(req),
+      prs: await team.reviewQueue(req.access),
+    });
+  } catch (err) { next(err); }
+});
+
+// GET /team/:id/pr/:prId: the one pull request page.
+router.get('/:id/pr/:prId', async (req, res, next) => {
+  try {
+    const id = prId(req);
+    const page = id && await team.pullRequestPage(req.access, id);
+    if (!page) return res.status(404).send('Pull request not found');
+    res.render('team-pr', {
+      user: req.user, project: req.access.project, isTeacher: req.access.isTeacher, back: backLink(req),
+      canSeeQueue: team.canSeeQueue(req.access),
+      ...page,
+      prStatusText: team.PR_STATUS_TEXT,
+      decisionWords: team.DECISION_WORDS,
+      maxComment: team.MAX_COMMENT,
+      pageJson: inlineJson({
+        projectId: req.access.project.id,
+        prId: page.pr.id,
+        prHead: page.pr.head_commit_id,
+        mainHead: page.mainHeadId,
+        files: page.pr.files,
+        mainFiles: page.mainFiles,
+        withChange: page.withChange,
+      }),
+    });
+  } catch (err) { pageError(res, err, next); }
+});
+
+router.post('/:id/pr/:prId/comments', async (req, res, next) => {
+  try {
+    await team.addComment({ projectId: req.access.project.id, prId: prId(req), user: req.user, body: (req.body || {}).body });
+    res.json({ ok: true });
+  } catch (err) { apiError(res, err, next); }
+});
+
+router.post('/:id/pr/:prId/approve', async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const result = await team.approveAndMerge({
+      projectId: req.access.project.id, prId: prId(req), user: req.user,
+      mainHeadSeen: body.mainHead, prHeadSeen: body.prHead, comment: body.comment, ranProgram: body.ranProgram === true,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) { apiError(res, err, next); }
+});
+
+for (const decision of ['changes', 'decline']) {
+  router.post(`/:id/pr/:prId/${decision}`, async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      await team.decide({
+        projectId: req.access.project.id, prId: prId(req), user: req.user, decision, comment: body.comment, prHeadSeen: body.prHead,
+      });
+      res.json({ ok: true });
+    } catch (err) { apiError(res, err, next); }
+  });
+}
+
+router.post('/:id/pr/:prId/reopen', async (req, res, next) => {
+  try {
+    await team.reopen({ projectId: req.access.project.id, prId: prId(req), user: req.user, comment: (req.body || {}).comment });
+    res.json({ ok: true });
   } catch (err) { apiError(res, err, next); }
 });
 

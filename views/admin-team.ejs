@@ -103,7 +103,8 @@
     </div>
 
     <h2 id="pull-requests">Pull requests</h2>
-    <p class="info-box">Students' proposed changes. Reviewing, approving and merging come in the next update; for now you can read them.</p>
+    <p><a class="btn btn-primary" href="/team/<%= project.id %>/reviews">Review queue</a>
+      <span class="muted">&nbsp;Open pull requests waiting for review, oldest first.</span></p>
     <% if (!pullRequests.length) { %>
       <p class="panel muted">No pull requests yet.</p>
     <% } else { %>
@@ -115,10 +116,10 @@
               <td><strong><%= pr.author_name || 'Unknown' %></strong><br><span class="mono muted"><%= pr.branch_name %></span></td>
               <td><span class="tag tag-pr-<%= pr.status %>"><%= prStatusText[pr.status] || pr.status %></span></td>
               <td>
-                <a href="/admin/teams/<%= project.id %>/pulls/<%= pr.id %>"><%= pr.message %></a>
+                <a href="/team/<%= project.id %>/pr/<%= pr.id %>"><%= pr.message %></a>
                 <% if (pr.commits.length) { %>
                   <ul class="commit-list">
-                    <% pr.commits.forEach(c => { %><li><span class="mono muted">#<%= c.id %></span> <%= c.message %></li><% }) %>
+                    <% pr.commits.forEach(c => { %><li><span class="mono muted">#<%= c.id %></span> <%= c.message %><% if (c.brought_in_main) { %> <span class="muted">· also brought in changes from main</span><% } %></li><% }) %>
                   </ul>
                 <% } %>
               </td>
@@ -171,6 +172,13 @@
           <% } else if (e.type === 'member_removed') { %>removed <%= d.name %>; branch <span class="mono"><%= d.branch %></span> is now read-only.
           <% } else if (e.type === 'change_proposed') { %>proposed a change: <q><%= d.message %></q>
           <% } else if (e.type === 'change_updated') { %>updated their proposed change: <q><%= d.message %></q>
+          <% } else if (e.type === 'pr_commented') { %>commented on <%= d.pr_author_id === e.actor_id ? 'their own change' : `${d.pr_author || 'a student'}'s change` %>: <q><%= d.body %></q>
+          <% } else if (e.type === 'pr_changes_requested') { %>asked for changes on <%= d.pr_author || 'a student' %>'s change: <q><%= d.body %></q>
+          <% } else if (e.type === 'pr_declined') { %>declined <%= d.pr_author || 'a student' %>'s change: <q><%= d.body %></q>
+          <% } else if (e.type === 'pr_merged') { %>merged <%= d.pr_author || 'a student' %>'s change into main<%= d.fast_forward ? '' : ' with a merge commit' %>.
+          <% } else if (e.type === 'pr_reopened') { %>reopened <%= d.pr_author || 'a student' %>'s change.
+          <% } else if (e.type === 'pulled_main') { %>pulled the latest changes from main<%= d.conflicts ? ` and resolved ${d.conflicts} ${d.conflicts === 1 ? 'conflict' : 'conflicts'}` : '' %>.
+          <% } else if (e.type === 'merge_blocked') { %>tried to merge <%= d.pr_author || 'a student' %>'s change, but it conflicts with main: it needs a pull by its author.
           <% } else if (e.type === 'roles_changed') { %>changed <%= d.name %>'s roles to <%= (d.to || []).map(r => roleNames[r] || r).join(' and ') %>.
           <% } else { %><%= e.type %><% } %>
         </li>

@@ -535,6 +535,14 @@
     .team-banner .team-branch { font-weight: 600; color: #fff; }
     .team-banner .team-pr { color: #f9d36b; }
     .team-banner .team-note { color: #f9a825; }
+    .team-banner .team-good { color: #7ee2a0; }
+    .team-banner a { color: #8cc8ff; }
+    .team-pinned {
+      padding: 0.45rem 1rem; background: #3a2422; color: #f3d6d2; border-bottom: 1px solid #5a3430;
+      font-size: 0.85rem; white-space: pre-wrap; max-height: 7.5rem; overflow: auto; flex-shrink: 0;
+    }
+    .team-pinned.declined { background: #2c2c2c; color: #ddd; border-bottom-color: #444; }
+    .team-pinned strong { color: #fff; }
     .team-banner .team-propose { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; }
     .team-banner .team-hint { font-size: 0.7rem; color: #8aa4bd; }
     .team-propose-btn { background: #27ae60; color: #fff; border: none; border-radius: 3px; padding: 0.3rem 0.85rem; font-size: 0.82rem; cursor: pointer; font-weight: 600; }
@@ -564,6 +572,42 @@
     .propose-actions { display: flex; gap: 0.5rem; align-items: center; justify-content: flex-end; }
     .propose-actions #propose-status { margin-right: auto; font-size: 0.8rem; color: #9e9e9e; }
     .propose-actions #propose-status.error { color: #f44747; }
+    /* Pull and conflicts (briefs/newborn-swing-brief-milestone-6-pull-conflicts.md) */
+    .team-pull-btn { background: #2980b9; color: #fff; border: none; border-radius: 3px; padding: 0.2rem 0.75rem; font-size: 0.8rem; cursor: pointer; font-weight: 600; }
+    .team-pull-btn:hover:not(:disabled) { background: #3498db; }
+    .team-pull-btn:disabled { opacity: 0.45; cursor: default; }
+    .team-behind { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.5rem 1rem; background: #4a3b12; color: #ffe6a6; border-bottom: 1px solid #6b5518; font-size: 0.88rem; flex-shrink: 0; }
+    .team-behind.uptodate { background: #183a26; color: #a8e6bd; border-bottom-color: #24573a; }
+    .team-behind .team-sep { color: #b39a5a; }
+    .team-behind-count { background: none; border: none; color: #fff; font-weight: 700; font-size: 0.88rem; cursor: pointer; text-decoration: underline dotted; padding: 0; font-family: inherit; }
+    .team-behind-hint { color: #f3d58a; }
+    .team-behind-list { flex-basis: 100%; list-style: none; margin: 0.2rem 0 0; padding: 0.4rem 0.7rem; background: rgba(0,0,0,0.25); border-radius: 3px; }
+    .team-behind-list li { padding: 0.1rem 0; white-space: pre-wrap; }
+    .team-behind-who { color: #d4bf86; }
+    .conflict-dialog { height: min(820px, 92vh); }
+    .conflict-step { font-size: 0.85rem; color: #f9d36b; font-weight: 600; }
+    .conflict-body { flex: 1; overflow: auto; padding: 0.8rem 1rem; display: flex; flex-direction: column; gap: 0.7rem; }
+    .conflict-explain { font-size: 0.9rem; color: #e0e0e0; line-height: 1.45; }
+    .conflict-explain code { background: #333; padding: 0 0.3rem; border-radius: 2px; }
+    .conflict-panes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; min-height: 0; }
+    .conflict-pane-title { font-size: 0.8rem; font-weight: 700; color: #8cc8ff; margin-bottom: 0.25rem; }
+    .conflict-code { background: #1e1e1e; border: 1px solid #3e3e3e; border-radius: 3px; padding: 0.4rem 0; margin: 0; font-family: Consolas, 'Courier New', monospace; font-size: 0.82rem; line-height: 1.45; overflow: auto; max-height: 340px; white-space: pre; }
+    .conflict-code > div { padding: 0 0.6rem; }
+    .conflict-code .ctx { color: #7d7d7d; }
+    .conflict-code .hit { background: #3a3417; color: #f1e3a8; }
+    .conflict-code .hit.empty { color: #9e9e9e; font-style: italic; background: transparent; }
+    .conflict-code.result { padding: 0.4rem 0.6rem; color: #d4d4d4; }
+    .conflict-choices { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .conflict-choice { background: #333; color: #ddd; border: 1px solid #555; border-radius: 3px; padding: 0.35rem 0.9rem; cursor: pointer; font-size: 0.85rem; }
+    .conflict-choice:hover { background: #3d3d3d; }
+    .conflict-choice.chosen { background: #2980b9; border-color: #2980b9; color: #fff; font-weight: 600; }
+    .conflict-edit-label { font-size: 0.82rem; color: #bbb; }
+    .conflict-edit { width: 100%; min-height: 180px; background: #1e1e1e; color: #d4d4d4; border: 1px solid #3e3e3e; border-radius: 3px; padding: 0.5rem; font-family: Consolas, 'Courier New', monospace; font-size: 0.82rem; line-height: 1.45; resize: vertical; tab-size: 2; }
+    .conflict-result { display: flex; flex-direction: column; }
+    .conflict-actions { display: flex; gap: 0.5rem; align-items: center; justify-content: flex-end; padding: 0.6rem 1rem; border-top: 1px solid #3e3e3e; }
+    .conflict-actions #conflict-status { margin-right: auto; font-size: 0.82rem; color: #9e9e9e; }
+    .conflict-actions #conflict-status.error { color: #f44747; }
+    @media (max-width: 800px) { .conflict-panes { grid-template-columns: 1fr; } }
   </style>
   <% } %>
 </head>
@@ -590,6 +634,28 @@
   <% if (typeof team !== 'undefined' && team) { %>
   <!-- Team banner: filled in by renderTeamBanner() -->
   <div class="team-banner" id="team-banner" aria-live="polite"></div>
+  <div class="team-pinned" id="team-pinned" hidden></div>
+  <div class="team-behind" id="team-behind" hidden aria-live="polite"></div>
+  <div class="propose-overlay" id="conflict-overlay" aria-hidden="true">
+    <div class="propose-dialog conflict-dialog" role="dialog" aria-modal="true" aria-labelledby="conflict-title">
+      <div class="propose-header">
+        <div>
+          <h2 id="conflict-title" tabindex="-1">Pull from main</h2>
+          <div class="conflict-step" id="conflict-step"></div>
+        </div>
+        <button class="drawer-close" onclick="closeConflicts()" aria-label="Cancel the pull">&#x2715;</button>
+      </div>
+      <div class="conflict-body" id="conflict-body"></div>
+      <div class="conflict-actions">
+        <span id="conflict-status" aria-live="polite"></span>
+        <button type="button" class="hdr-btn" onclick="closeConflicts()">Cancel</button>
+        <button type="button" class="hdr-btn" id="conflict-back" onclick="conflictBack()">Back</button>
+        <button type="button" class="hdr-btn" id="conflict-next" onclick="conflictNext()">Next</button>
+        <button type="button" class="team-propose-btn" id="conflict-finish" onclick="conflictFinish()">Finish</button>
+        <button type="button" class="team-propose-btn" id="conflict-submit" onclick="conflictSubmit()" hidden>Submit</button>
+      </div>
+    </div>
+  </div>
   <div class="propose-overlay" id="propose-overlay" aria-hidden="true">
     <div class="propose-dialog" role="dialog" aria-modal="true" aria-labelledby="propose-title">
       <div class="propose-header">
@@ -736,6 +802,7 @@
   <% if (typeof team !== 'undefined' && team) { %>
   <!-- Team branch: functions only; the main script below starts it. -->
   <script src="/js/team-branch.js"></script>
+  <script src="/js/team-conflicts.js"></script>
   <% } %>
   <script src="https://cdn.jsdelivr.net/npm/marked@9/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>

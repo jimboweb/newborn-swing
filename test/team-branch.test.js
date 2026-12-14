@@ -419,10 +419,13 @@ test('pages: the team IDE leaves out personal-project tools, and everything is e
   assert.ok(!page.text.includes(evil));
   assert.match(page.text, /Pull requests/);
   const { rows: [pr] } = await pool.query('SELECT id FROM pull_requests WHERE project_id = $1', [p.id]);
-  const prPage = await call('GET', `/admin/teams/${p.id}/pulls/${pr.id}`, { as: 'teacher' });
+  // Milestone 5: the old teacher page sends the teacher to the shared review page.
+  const old = await call('GET', `/admin/teams/${p.id}/pulls/${pr.id}`, { as: 'teacher' });
+  assert.equal(old.status, 302);
+  const prPage = await call('GET', `/team/${p.id}/pr/${pr.id}`, { as: 'teacher' });
   assert.equal(prPage.status, 200);
   assert.ok(!prPage.text.includes(evil));
   assert.ok(!prPage.text.includes('</script><script>'), 'file contents cannot close the script tag');
   assert.equal((await call('GET', `/admin/teams/${p.id}/pulls/${pr.id}`, { as: 'maya' })).status, 403);
-  assert.equal((await call('GET', `/admin/teams/${p.id}/pulls/999999999`, { as: 'teacher' })).status, 404);
+  assert.equal((await call('GET', `/team/${p.id}/pr/999999999`, { as: 'teacher' })).status, 404);
 });
