@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { listBranches } = require('../lib/ladderBranches');
 
 router.get('/', requireAuth, async (req, res, next) => {
   try {
@@ -41,7 +42,8 @@ router.get('/', requireAuth, async (req, res, next) => {
       }
     }
 
-    res.render('cards', { checkpoints: rows, progress });
+    const branches = await listBranches();
+    res.render('cards', { checkpoints: rows, progress, branches });
   } catch (err) {
     next(err);
   }

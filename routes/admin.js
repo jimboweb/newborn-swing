@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../db');
 const { requireTeacher } = require('../middleware/auth');
 const { snapshotCardRevision } = require('../db/snapshot_card_revision');
+const ladderBranches = require('../lib/ladderBranches');
 
 // ── Ladder editor ──────────────────────────────────────────────────────────
 
@@ -21,13 +22,15 @@ router.get('/ladder', requireTeacher, async (req, res, next) => {
       prereqMap[r.checkpoint_id].push({ id: r.req_id, code: r.req_code, title: r.req_title });
     }
     for (const cp of rows) cp.prereqs = prereqMap[cp.id] || [];
-    res.render('admin-ladder', { user: req.user, checkpoints: rows });
+    const branches = await ladderBranches.listBranches();
+    res.render('admin-ladder', { user: req.user, checkpoints: rows, branches });
   } catch (err) { next(err); }
 });
 
 // Codes go into URLs and are matched ignoring case everywhere (UPPER(code)),
-// so keep them to the shape every card already has: D2, T0a, D1a.
-const CODE_PATTERN = /^[A-Z]\d+[a-z]?$/;
+// so keep them to the shape every card already has: D2, T0a, D1a. A branch
+// code can be two letters, so a card code can start with two: RR3.
+const CODE_PATTERN = /^[A-Z]{1,2}\d+[a-z]?$/;
 
 // "Try it" projects find their card by title ("D2 scratch" — see
 // routes/projects.js), so they're renamed with the card to stay attached.
@@ -70,7 +73,7 @@ router.patch('/ladder/:id', requireTeacher, async (req, res, next) => {
     if (code !== undefined) {
       const newCode = String(code).trim();
       if (!CODE_PATTERN.test(newCode)) {
-        return res.status(400).json({ error: 'A code is a capital letter, a number, and an optional lowercase letter, like D2a.' });
+        return res.status(400).json({ error: 'A code is one or two capital letters, a number, and an optional lowercase letter, like D2a.' });
       }
       const result = await renameCheckpoint(req.params.id, newCode);
       if (result.error) return res.status(result.status).json({ error: result.error });
@@ -80,7 +83,11 @@ router.patch('/ladder/:id', requireTeacher, async (req, res, next) => {
     const fields = [];
     const vals   = [];
     if (title  !== undefined) { fields.push(`title = $${vals.push(title)}`); }
-    if (branch !== undefined) { fields.push(`branch = $${vals.push(branch)}`); }
+    if (branch !== undefined) {
+      const { rows: known } = await pool.query('SELECT 1 FROM ladder_branches WHERE key = $1', [branch]);
+      if (!known.length) return res.status(400).json({ error: 'That branch doesn\'t exist.' });
+      fields.push(`branch = $${vals.push(branch)}`);
+    }
     if (depth  !== undefined) {
       const d = (depth === null || depth === '') ? null : parseInt(depth, 10);
       fields.push(`depth = $${vals.push(d)}`);
@@ -92,13 +99,19 @@ router.patch('/ladder/:id', requireTeacher, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-const BRANCH_OFFSET = { trunk: 0, visual: 1000, interactive: 2000, data: 3000 };
+// Each branch's cards are numbered from its ordinal_base in ladder_branches
+// (trunk 0, Visual 1000, Interactive 2000, Data 3000, then 4000 and up).
+async function ordinalBase(branch) {
+  const { rows } = await pool.query('SELECT ordinal_base FROM ladder_branches WHERE key = $1', [branch]);
+  return rows.length ? rows[0].ordinal_base : null;
+}
 
 router.post('/ladder/reorder', requireTeacher, async (req, res, next) => {
   try {
     const { branch, ids } = req.body;
     if (!Array.isArray(ids)) return res.status(400).json({ error: 'ids must be an array' });
-    const offset = BRANCH_OFFSET[branch] ?? 0;
+    const offset = await ordinalBase(branch);
+    if (offset === null) return res.status(400).json({ error: 'That branch doesn\'t exist.' });
     for (let i = 0; i < ids.length; i++) {
       await pool.query('UPDATE checkpoints SET ordinal = $1 WHERE id = $2', [offset + i + 1, ids[i]]);
     }
@@ -107,36 +120,79 @@ router.post('/ladder/reorder', requireTeacher, async (req, res, next) => {
 });
 
 router.post('/ladder/new', requireTeacher, async (req, res, next) => {
+  const { title, branch, depth } = req.body;
+  if (!title?.trim()) return res.status(400).json({ error: 'Title is required' });
+  const client = await pool.connect();
   try {
-    const { title, branch, depth } = req.body;
-    if (!title?.trim()) return res.status(400).json({ error: 'Title is required' });
-    const PREFIX = { trunk: 'T', visual: 'V', interactive: 'I', data: 'D' };
-    const prefix = PREFIX[branch];
-    if (!prefix) return res.status(400).json({ error: 'Invalid branch' });
+    await client.query('BEGIN');
+    // Locks the branch row so it can't be deleted or recoded meanwhile.
+    const b = await ladderBranches.branchForCard(client, String(branch ?? ''));
+    const prefix = b.code;
 
-    const { rows: existing } = await pool.query('SELECT code FROM checkpoints WHERE branch = $1', [branch]);
+    // The next number after the highest code that is exactly the branch code
+    // and a number (R1, R2 gives R3). Counting every card, not only this
+    // branch's, means a code already used elsewhere is never picked.
+    const { rows: existing } = await client.query(
+      'SELECT code FROM checkpoints WHERE UPPER(code) LIKE $1', [prefix.toUpperCase() + '%']);
+    const shape = new RegExp(`^${prefix}(\\d+)$`, 'i');
     const nums = existing
-      .map(r => { const m = r.code.match(/^[A-Z](\d+)$/); return m ? parseInt(m[1], 10) : -1; })
+      .map(r => { const m = r.code.match(shape); return m ? parseInt(m[1], 10) : -1; })
       .filter(n => n >= 0);
     const next = nums.length ? Math.max(...nums) + 1 : 1;
     const code = `${prefix}${next}`;
 
-    const offset = BRANCH_OFFSET[branch] ?? 0;
-    const { rows: maxRows } = await pool.query(
+    const { rows: maxRows } = await client.query(
       'SELECT COALESCE(MAX(ordinal), $1) AS max FROM checkpoints WHERE branch = $2',
-      [offset, branch]
+      [b.ordinal_base, b.key]
     );
     const ordinal   = parseInt(maxRows[0].max, 10) + 1;
     const depthVal  = (depth !== undefined && depth !== '') ? parseInt(depth, 10) : null;
 
-    const { rows } = await pool.query(
+    const { rows } = await client.query(
       `INSERT INTO checkpoints (code, title, ordinal, branch, depth, tier, is_extension)
        VALUES ($1, $2, $3, $4, $5, 1, false) RETURNING *`,
-      [code, title.trim(), ordinal, branch, depthVal]
+      [code, title.trim(), ordinal, b.key, depthVal]
     );
+    await client.query('COMMIT');
     res.json({ ok: true, checkpoint: { ...rows[0], prereqs: [] } });
-  } catch (err) { next(err); }
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (err instanceof ladderBranches.BranchError) return res.status(err.status).json({ error: err.message });
+    if (err.code === '23505') return res.status(409).json({ error: 'That card code is already used. Try again.' });
+    next(err);
+  } finally {
+    client.release();
+  }
 });
+
+// ── Branch management ──────────────────────────────────────────────────────
+
+function branchRoute(fn) {
+  return async (req, res, next) => {
+    try {
+      res.json({ ok: true, ...(await fn(req)) });
+    } catch (err) {
+      if (err instanceof ladderBranches.BranchError) return res.status(err.status).json({ error: err.message });
+      next(err);
+    }
+  };
+}
+
+router.post('/ladder/branches', requireTeacher, branchRoute(async req => {
+  const { code, name, description } = req.body || {};
+  return { branch: await ladderBranches.createBranch({ code, name, description }) };
+}));
+
+router.patch('/ladder/branches/:key', requireTeacher, branchRoute(async req => {
+  const { code, name, description } = req.body || {};
+  return { branch: await ladderBranches.updateBranch(req.params.key, { code, name, description }) };
+}));
+
+router.post('/ladder/branches/:key/move', requireTeacher, branchRoute(async req =>
+  ladderBranches.moveBranch(req.params.key, (req.body || {}).direction)));
+
+router.delete('/ladder/branches/:key', requireTeacher, branchRoute(async req =>
+  ladderBranches.deleteBranch(req.params.key)));
 
 router.delete('/ladder/:id', requireTeacher, async (req, res, next) => {
   try {

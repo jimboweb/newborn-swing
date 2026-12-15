@@ -32,6 +32,37 @@
     }
     .section-wrap { margin-bottom: 2rem; }
 
+    /* Branch headings and branch management */
+    .branch-heading-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .branch-code-badge {
+      font-size: 0.65rem; letter-spacing: 0.05em; color: #666; background: #eee;
+      border-radius: 3px; padding: 0.05rem 0.35rem;
+    }
+    .branch-tools { margin-left: auto; display: flex; gap: 0.3rem; text-transform: none; letter-spacing: 0; }
+    .branch-tool {
+      background: #fff; border: 1px solid #ddd; border-radius: 4px; cursor: pointer;
+      font-size: 0.72rem; color: #555; padding: 0.15rem 0.45rem; font-weight: 400;
+    }
+    .branch-tool:hover { background: #f0f0f0; color: #222; }
+    .branch-tool:disabled { opacity: 0.35; cursor: default; }
+    .branch-del { color: #c0392b; border-color: #e0c0c0; }
+    .branch-desc { font-size: 0.8rem; color: #999; margin: -0.2rem 0 0.5rem; }
+    .branch-edit {
+      display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem;
+      background: #fff; border: 1px solid #e4e4e4; border-radius: 6px; padding: 0.6rem 0.7rem; margin-bottom: 0.5rem;
+    }
+    .branch-edit[hidden] { display: none; }
+    .branch-edit label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.72rem; color: #777; }
+    .branch-edit input {
+      border: 1px solid #ccc; border-radius: 4px; padding: 0.3rem 0.45rem;
+      font-size: 0.85rem; font-family: inherit;
+    }
+    .branch-edit input:disabled { background: #f3f3f3; color: #999; }
+    .branch-edit input:focus { outline: none; border-color: #2980b9; }
+    .branch-edit .be-code, .branch-edit #nb-code { width: 3.5rem; text-transform: uppercase; }
+    .be-desc-label { flex: 1; min-width: 14rem; }
+    .branch-hint { font-size: 0.75rem; color: #999; }
+
     .cp-row {
       display: flex; align-items: center; gap: 0.4rem;
       background: #fff; border: 1px solid #e4e4e4; border-radius: 6px;
@@ -67,7 +98,7 @@
       font-size: 0.78rem; color: #555; background: #fff; cursor: pointer; flex-shrink: 0;
     }
     .depth-select { width: 70px; }
-    .branch-select { width: 94px; }
+    .branch-select { width: 130px; }
     .depth-select:focus, .branch-select:focus { outline: none; border-color: #2980b9; }
 
     .prereq-btn {
@@ -170,11 +201,13 @@
 
   <div class="page">
     <div class="page-title">Ladder Editor</div>
-    <div class="page-sub">Edit titles, reorder with arrows, set depth, move between branches, and manage prerequisites. Changes save automatically.</div>
+    <div class="page-sub">Edit titles, reorder with arrows, set depth, move between branches, and manage prerequisites. Changes save automatically. Add a branch at the bottom of the page.</div>
 
     <%
-      const BRANCHES = ['trunk', 'visual', 'interactive', 'data'];
-      const BRANCH_LABEL = { trunk: 'Trunk', visual: 'Visual', interactive: 'Interactive', data: 'Data' };
+      // Branches come from ladder_branches: trunk first, then the teacher's order.
+      const BRANCHES = branches.map(b => b.key);
+      const BRANCH_LABEL = Object.fromEntries(branches.map(b => [b.key, b.name]));
+      const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
       const grouped = {};
       for (const b of BRANCHES) grouped[b] = checkpoints.filter(cp => cp.branch === b);
 
@@ -192,7 +225,7 @@
           </select>`;
 
         const branchOpts = BRANCHES.map(b =>
-          `<option value="${b}"${cp.branch===b?' selected':''}>${BRANCH_LABEL[b]}</option>`
+          `<option value="${esc(b)}"${cp.branch===b?' selected':''}>${esc(BRANCH_LABEL[b])}</option>`
         ).join('');
 
         const prereqLabel = prereqCount ? `Prereqs (${prereqCount})` : 'Prereqs';
@@ -214,9 +247,31 @@
       }
     %>
 
-    <% for (const branch of BRANCHES) { %>
-    <div class="section-wrap">
-      <div class="section-heading"><%= BRANCH_LABEL[branch] %></div>
+    <% branches.forEach((b, bi) => { const branch = b.key; const isTrunkSection = branch === 'trunk'; %>
+    <div class="section-wrap" id="section-<%= branch %>">
+      <div class="section-heading branch-heading-row">
+        <span class="branch-name"><%= b.name %></span>
+        <span class="branch-code-badge" title="Card codes in this branch start with <%= b.code %>"><%= b.code %></span>
+        <% if (!isTrunkSection) { %>
+        <span class="branch-tools">
+          <button class="branch-tool" onclick="moveBranchSection('<%= branch %>','up')" <%= bi <= 1 ? 'disabled' : '' %> aria-label="Move <%= b.name %> up">▲</button>
+          <button class="branch-tool" onclick="moveBranchSection('<%= branch %>','down')" <%= bi === branches.length - 1 ? 'disabled' : '' %> aria-label="Move <%= b.name %> down">▼</button>
+          <button class="branch-tool" onclick="toggleBranchEdit('<%= branch %>')">Edit</button>
+          <button class="branch-tool branch-del" onclick="deleteBranch('<%= branch %>')">Delete branch</button>
+        </span>
+        <% } %>
+      </div>
+      <% if (b.description) { %><div class="branch-desc"><%= b.description %></div><% } %>
+      <% if (!isTrunkSection) { %>
+      <div class="branch-edit" id="branch-edit-<%= branch %>" hidden>
+        <label>Name <input class="be-name" maxlength="40" value="<%= b.name %>"></label>
+        <label>Code <input class="be-code" maxlength="2" value="<%= b.code %>" <%- b.card_count ? 'disabled title="The code can&#39;t change once the branch has cards."' : '' %>></label>
+        <label class="be-desc-label">Description <input class="be-desc" maxlength="200" value="<%= b.description %>"></label>
+        <button class="add-btn" onclick="saveBranch('<%= branch %>')">Save</button>
+        <button class="branch-tool" onclick="toggleBranchEdit('<%= branch %>')">Cancel</button>
+      </div>
+      <% } %>
+      <div class="flash" id="branch-flash-<%= branch %>"></div>
       <div id="list-<%= branch %>">
         <% const list = grouped[branch]; %>
         <% for (let i = 0; i < list.length; i++) { %>
@@ -224,7 +279,7 @@
         <% } %>
       </div>
       <div class="add-row">
-        <input class="add-title-input" placeholder="New <%= branch %> checkpoint…" id="new-title-<%= branch %>">
+        <input class="add-title-input" placeholder="New <%= b.name %> checkpoint…" id="new-title-<%= branch %>">
         <% if (branch !== 'trunk') { %>
         <select class="add-depth-select" id="new-depth-<%= branch %>">
           <option value="1">Start</option>
@@ -236,7 +291,19 @@
       </div>
       <div class="flash" id="flash-<%= branch %>"></div>
     </div>
-    <% } %>
+    <% }) %>
+
+    <div class="section-wrap new-branch">
+      <div class="section-heading">New branch</div>
+      <div class="branch-edit" id="new-branch-form">
+        <label>Code <input id="nb-code" maxlength="2" placeholder="R" autocomplete="off"></label>
+        <label>Name <input id="nb-name" maxlength="40" placeholder="Restaurant Row" autocomplete="off"></label>
+        <label class="be-desc-label">Description <input id="nb-desc" maxlength="200" placeholder="A short description students see under the name" autocomplete="off"></label>
+        <button class="add-btn" id="nb-btn" onclick="createBranch()">+ Add branch</button>
+      </div>
+      <div class="branch-hint">The code is one or two capital letters; this branch's card codes start with it (R1, R2…). It goes at the end of the branch order.</div>
+      <div class="flash" id="nb-flash"></div>
+    </div>
   </div>
 
   <!-- Prereq modal -->
@@ -257,6 +324,8 @@
 
   <script>
     const allCheckpoints = <%- JSON.stringify(checkpoints.map(cp => ({ id: cp.id, code: cp.code, title: cp.title }))) %>;
+
+    const allBranches = <%- JSON.stringify(branches.map(b => ({ key: b.key, name: b.name }))).replace(/</g, '\\u003c') %>;
 
     let modalCheckpointId = null;
     let modalPrereqs = [];
@@ -415,9 +484,8 @@
           <option value="2" ${cp.depth===2?'selected':''}>Deeper</option>
           <option value="3" ${cp.depth===3?'selected':''}>Deepest</option>
         </select>`;
-      const LABELS = { trunk:'Trunk', visual:'Visual', interactive:'Interactive', data:'Data' };
-      const branchOpts = ['trunk','visual','interactive','data'].map(b =>
-        `<option value="${b}"${b===branch?' selected':''}>${LABELS[b]}</option>`
+      const branchOpts = allBranches.map(b =>
+        `<option value="${escHtml(b.key)}"${b.key===branch?' selected':''}>${escHtml(b.name)}</option>`
       ).join('');
       return `<div class="cp-row" id="row-${cp.id}" data-id="${cp.id}" data-branch="${branch}" data-title="${titleE}" data-prereqs="[]">
         <div class="reorder-btns">
@@ -486,6 +554,88 @@
         refreshArrows(list);
       } catch (err) {
         alert(err.message);
+      }
+    }
+
+    // ── Branches ──
+    // Branch changes are rare, so each one reloads the page to redraw
+    // every section, heading and branch menu in the new order.
+
+    async function branchRequest(method, url, body) {
+      const res = await fetch(url, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+      return data;
+    }
+
+    function branchFlash(key, msg) {
+      const el = document.getElementById(`branch-flash-${key}`);
+      if (el) el.textContent = msg;
+    }
+
+    async function moveBranchSection(key, direction) {
+      branchFlash(key, '');
+      try {
+        await branchRequest('POST', `/admin/ladder/branches/${encodeURIComponent(key)}/move`, { direction });
+        location.reload();
+      } catch (err) { branchFlash(key, err.message); }
+    }
+
+    function toggleBranchEdit(key) {
+      const form = document.getElementById(`branch-edit-${key}`);
+      form.hidden = !form.hidden;
+      branchFlash(key, '');
+      if (!form.hidden) form.querySelector('.be-name').focus();
+    }
+
+    async function saveBranch(key) {
+      const form = document.getElementById(`branch-edit-${key}`);
+      const body = {
+        name: form.querySelector('.be-name').value,
+        description: form.querySelector('.be-desc').value,
+      };
+      const codeInput = form.querySelector('.be-code');
+      if (!codeInput.disabled) body.code = codeInput.value.trim().toUpperCase();
+      branchFlash(key, '');
+      try {
+        await branchRequest('PATCH', `/admin/ladder/branches/${encodeURIComponent(key)}`, body);
+        location.reload();
+      } catch (err) { branchFlash(key, err.message); }
+    }
+
+    async function deleteBranch(key) {
+      const name = (allBranches.find(b => b.key === key) || {}).name || key;
+      branchFlash(key, '');
+      if (document.querySelector(`#list-${key} > .cp-row`)) {
+        branchFlash(key, 'This branch has cards. Move or delete them first.');
+        return;
+      }
+      if (!confirm(`Delete the empty branch "${name}"?`)) return;
+      try {
+        await branchRequest('DELETE', `/admin/ladder/branches/${encodeURIComponent(key)}`);
+        location.reload();
+      } catch (err) { branchFlash(key, err.message); }
+    }
+
+    async function createBranch() {
+      const flash = document.getElementById('nb-flash');
+      const btn = document.getElementById('nb-btn');
+      flash.textContent = '';
+      btn.disabled = true;
+      try {
+        await branchRequest('POST', '/admin/ladder/branches', {
+          code: document.getElementById('nb-code').value.trim().toUpperCase(),
+          name: document.getElementById('nb-name').value,
+          description: document.getElementById('nb-desc').value,
+        });
+        location.reload();
+      } catch (err) {
+        flash.textContent = err.message;
+        btn.disabled = false;
       }
     }
 

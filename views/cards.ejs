@@ -172,14 +172,19 @@
     .direction-sep::after { content: ''; flex: 1; border-top: 1px solid #e0e0e0; }
 
     /* ── Branch columns ── */
+    /* As many columns as fit, each at least 320px; a branch that doesn't
+       fit wraps to the next row at the same width as the ones above it. */
     .branches-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
       gap: 1.25rem;
       align-items: start;
     }
-    @media (max-width: 680px) {
-      .branches-grid { grid-template-columns: 1fr; }
+    .branch-col-desc {
+      font-size: 0.78rem;
+      color: #999;
+      margin: -0.45rem 0 0.75rem;
+      line-height: 1.4;
     }
     .branch-col-heading {
       font-size: 0.7rem;
@@ -444,11 +449,11 @@
       <%
         const trunk       = checkpoints.filter(cp => cp.branch === 'trunk');
         const lastTrunk   = trunk[trunk.length - 1];
-        const branchGroups = [
-          { key: 'visual',      label: 'Visual',      cps: checkpoints.filter(cp => cp.branch === 'visual') },
-          { key: 'interactive', label: 'Interactive',  cps: checkpoints.filter(cp => cp.branch === 'interactive') },
-          { key: 'data',        label: 'Data',         cps: checkpoints.filter(cp => cp.branch === 'data') },
-        ].filter(b => b.cps.length);
+        // Branches in the order set in the ladder editor; empty ones are hidden.
+        const branchGroups = branches
+          .filter(b => b.key !== 'trunk')
+          .map(b => ({ key: b.key, label: b.name, description: b.description, cps: checkpoints.filter(cp => cp.branch === b.key) }))
+          .filter(b => b.cps.length);
 
         function cpRow(cp, isFinish) {
           const hasCard  = cp.card_id != null;
@@ -492,6 +497,7 @@
           %>
           <div class="branch-col" data-branch="<%= bg.key %>">
             <div class="branch-col-heading"><%= bg.label %></div>
+            <% if (bg.description) { %><div class="branch-col-desc"><%= bg.description %></div><% } %>
             <% for (const d of depthKeys) { %>
               <div class="depth-group" data-depth="<%= d %>">
                 <% if (depthKeys.length > 1) { %>
