@@ -161,12 +161,14 @@ function renderTeamBehind() {
   count.setAttribute('aria-expanded', 'false');
   const list = teamEl('ul', 'team-behind-list');
   list.hidden = true;
+  // An undo (milestone 7) has no author: its title already says "Teacher undid".
+  const who = c => (c.undo ? null : (c.mine ? 'you' : c.author));
   for (const c of b.list) {
     const li = teamEl('li', null, c.title);
-    li.append(teamEl('span', 'team-behind-who', ` · ${c.mine ? 'you' : c.author}`));
+    if (who(c)) li.append(teamEl('span', 'team-behind-who', ` · ${who(c)}`));
     list.appendChild(li);
   }
-  count.title = b.list.map(c => `${c.title} (${c.mine ? 'you' : c.author})`).join('\n');
+  count.title = b.list.map(c => (who(c) ? `${c.title} (${who(c)})` : c.title)).join('\n');
   count.addEventListener('click', () => {
     list.hidden = !list.hidden;
     count.setAttribute('aria-expanded', String(!list.hidden));
@@ -309,6 +311,7 @@ async function openPropose() {
       alert('There are no changes to propose: your branch matches your last proposal.');
       return;
     }
+    renderProposeTasks(data.tasks || []);
     const list = document.getElementById('propose-files');
     const words = { added: 'new', removed: 'deleted', changed: 'changed' };
     list.replaceChildren(...proposeChanges.map((c, i) => {
@@ -331,6 +334,23 @@ async function openPropose() {
     proposeBusy = false;
     renderTeamBanner();
   }
+}
+
+// "This finishes task:" (milestone 7): the student's own claimed tasks. The
+// one already linked to their latest pull request starts selected.
+function renderProposeTasks(tasks) {
+  const row = document.getElementById('propose-task-row');
+  const sel = document.getElementById('propose-task');
+  if (!row || !sel) return;
+  const none = teamEl('option', null, '(none)');
+  none.value = '';
+  sel.replaceChildren(none, ...tasks.map(t => {
+    const o = teamEl('option', null, t.title);
+    o.value = String(t.id);
+    o.selected = !!t.selected;
+    return o;
+  }));
+  row.hidden = !tasks.length;
 }
 
 function showProposeFile(i) {
@@ -376,10 +396,12 @@ async function submitPropose() {
   setProposeStatus('Proposing…');
   try {
     if (!(await flushAutosaves())) { setProposeStatus('Your latest edits could not be saved. Try again.', true); return; }
+    const taskSel = document.getElementById('propose-task');
+    const taskId = taskSel && !document.getElementById('propose-task-row').hidden && taskSel.value ? Number(taskSel.value) : null;
     const res = await fetch(`${TEAM.base}/propose`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, taskId }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { setProposeStatus(data.error || 'Could not propose your change. Try again.', true); return; }

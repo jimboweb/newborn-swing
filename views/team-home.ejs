@@ -10,6 +10,7 @@
     .home-actions { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
     .member-list { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; }
     .member-list li { padding: 0; }
+    .view-branch { font-size: 0.8rem; margin-left: 0.4rem; }
     .pr-status { font-weight: 700; }
     .pr-open { color: #8a6100; }
     .pr-changes_requested { color: #a12a1c; }
@@ -67,6 +68,9 @@
         <li>
           <strong><%= m.name %></strong>
           <% m.roles.forEach(r => { %><span class="tag tag-role"><%= roleNames[r] || r %></span><% }) %>
+          <% if (canViewBranches && m.id !== user.id) { %>
+            <a class="view-branch" href="/team/<%= project.id %>/members/<%= m.id %>/branch">View branch</a>
+          <% } %>
         </li>
       <% }) %>
       <% if (!members.length) { %><li class="muted">No members.</li><% } %>
@@ -103,6 +107,9 @@
       <% } %>
     </div>
 
+    <h2>Tasks</h2>
+    <%- include('partials/team-tasks', { isTeacherBoard: false, assignable: [] }) %>
+
     <h2>Team pull requests</h2>
     <div class="panel">
       <% if (!pullRequests.length) { %>
@@ -112,6 +119,7 @@
           <% pullRequests.forEach(p => { %>
             <li>
               <span class="tag tag-pr-<%= p.status %>"><%= prStatusText[p.status] || p.status %></span>
+              <% if (p.undone) { %><span class="tag tag-undone">Undone</span><% } %>
               <a href="/team/<%= project.id %>/pr/<%= p.id %>" class="pr-message"><%= p.message %></a>
               <span class="muted"> · <%= p.author_name || 'Unknown' %> · <%= when(p.updated_at) %></span>
               <% if (p.unread) { %><span class="unread"> · <%= p.unread %> unread</span><% } %>

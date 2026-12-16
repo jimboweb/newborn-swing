@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><%= project.title %> — Team projects — Newborn Swing</title>
   <%- include('partials/team-nav') %>
+  <style>
+    .small-link { font-size: 0.78rem; }
+    .setting-form { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; }
+    .setting-form .muted { flex-basis: 100%; }
+    .undo-link { font-size: 0.8rem; margin-left: 0.4rem; color: #6b2fa0; }
+  </style>
 </head>
 <body>
   <nav class="topnav">
@@ -43,7 +49,8 @@
           <% activeMembers.forEach(m => { %>
             <tr>
               <td><strong><%= m.name %></strong><br><span class="muted"><%= m.email %></span></td>
-              <td><a class="mono" href="/admin/teams/<%= project.id %>/branches/<%= m.branch_id %>"><%= m.branch_name %></a></td>
+              <td><a class="mono" href="/admin/teams/<%= project.id %>/branches/<%= m.branch_id %>"><%= m.branch_name %></a>
+                <br><a class="small-link" href="/team/<%= project.id %>/members/<%= m.user_id %>/branch">View with preview</a></td>
               <td>
                 <form method="POST" action="/admin/teams/<%= project.id %>/members/<%= m.user_id %>/roles" class="role-form">
                   <% roles.forEach(r => { %>
@@ -102,6 +109,17 @@
       <% } %>
     </div>
 
+    <h2 id="settings">Settings</h2>
+    <form method="POST" action="/admin/teams/<%= project.id %>/settings" class="panel setting-form">
+      <label><input type="checkbox" name="teammate_view" value="on" <%= teammateView ? 'checked' : '' %>>
+        Teammates can view each other's branches</label>
+      <button type="submit" class="btn btn-secondary btn-small">Save</button>
+      <div class="muted">Read-only, with a preview. Reviewers and you can always view any branch.</div>
+    </form>
+
+    <h2 id="tasks">Tasks</h2>
+    <%- include('partials/team-tasks', { canAddTasks: true, isTeacherBoard: true }) %>
+
     <h2 id="pull-requests">Pull requests</h2>
     <p><a class="btn btn-primary" href="/team/<%= project.id %>/reviews">Review queue</a>
       <span class="muted">&nbsp;Open pull requests waiting for review, oldest first.</span></p>
@@ -114,7 +132,8 @@
           <% pullRequests.forEach(pr => { %>
             <tr>
               <td><strong><%= pr.author_name || 'Unknown' %></strong><br><span class="mono muted"><%= pr.branch_name %></span></td>
-              <td><span class="tag tag-pr-<%= pr.status %>"><%= prStatusText[pr.status] || pr.status %></span></td>
+              <td><span class="tag tag-pr-<%= pr.status %>"><%= prStatusText[pr.status] || pr.status %></span>
+                <% if (pr.undone) { %><span class="tag tag-undone">Undone</span><% } %></td>
               <td>
                 <a href="/team/<%= project.id %>/pr/<%= pr.id %>"><%= pr.message %></a>
                 <% if (pr.commits.length) { %>
@@ -176,6 +195,17 @@
           <% } else if (e.type === 'pr_changes_requested') { %>asked for changes on <%= d.pr_author || 'a student' %>'s change: <q><%= d.body %></q>
           <% } else if (e.type === 'pr_declined') { %>declined <%= d.pr_author || 'a student' %>'s change: <q><%= d.body %></q>
           <% } else if (e.type === 'pr_merged') { %>merged <%= d.pr_author || 'a student' %>'s change into main<%= d.fast_forward ? '' : ' with a merge commit' %>.
+            <% if (e.pr_id && undoable.has(e.pr_id)) { %><a class="undo-link" href="/team/<%= project.id %>/pr/<%= e.pr_id %>?undo=1">Undo this change</a><% } %>
+          <% } else if (e.type === 'pr_undone') { %>undid <%= d.pr_author || 'a student' %>'s change <q><%= d.title %></q> (commit #<%= e.commit_id %>).
+          <% } else if (e.type === 'teammate_view_changed') { %><%= d.on ? 'let teammates view each other\'s branches' : 'stopped teammates viewing each other\'s branches' %>.
+          <% } else if (e.type === 'task_added') { %>added the task <q><%= d.title %></q>.
+          <% } else if (e.type === 'task_claimed') { %>claimed <q><%= d.title %></q>.
+          <% } else if (e.type === 'task_assigned') { %>gave <q><%= d.title %></q> to <%= d.name %>.
+          <% } else if (e.type === 'task_unclaimed') { %>unclaimed <q><%= d.title %></q><%= d.user_id !== e.actor_id && d.name ? ` for ${d.name}` : '' %>.
+          <% } else if (e.type === 'task_done') { %><%= d.auto ? 'merged the pull request that finishes' : 'marked done' %> <q><%= d.title %></q><%= d.name ? ` (${d.name}'s task)` : '' %>.
+          <% } else if (e.type === 'task_reopened') { %>reopened the task <q><%= d.title %></q>.
+          <% } else if (e.type === 'task_deleted') { %>deleted the task <q><%= d.title %></q>.
+          <% } else if (e.type === 'task_released') { %>removed <%= d.name %>, so <q><%= d.title %></q> is open again.
           <% } else if (e.type === 'pr_reopened') { %>reopened <%= d.pr_author || 'a student' %>'s change.
           <% } else if (e.type === 'pulled_main') { %>pulled the latest changes from main<%= d.conflicts ? ` and resolved ${d.conflicts} ${d.conflicts === 1 ? 'conflict' : 'conflicts'}` : '' %>.
           <% } else if (e.type === 'merge_blocked') { %>tried to merge <%= d.pr_author || 'a student' %>'s change, but it conflicts with main: it needs a pull by its author.

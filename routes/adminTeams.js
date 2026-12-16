@@ -14,7 +14,8 @@ const MESSAGES = {
   added: 'Student added, with their own branch.',
   readded: 'Student added back. Their branch is editable again, with their work intact.',
   roles: 'Roles updated.',
-  removed: 'Student removed. Their branch is kept, read-only.',
+  removed: 'Student removed. Their branch is kept, read-only, and their claimed tasks are open again.',
+  settings: 'Setting saved.',
 };
 
 function id(param) {
@@ -60,10 +61,20 @@ router.post('/', async (req, res, next) => {
 async function renderProject(req, res, status, error) {
   const data = await team.getProject(id(req.params.id));
   if (!data) return res.status(404).send('Team project not found');
+  const pullRequests = await team.listPullRequests(data.project.id);
+  // Milestone 7: Undone tags and Undo links, the task board and the setting.
+  const undone = await team.undonePrIds(data.project.id);
+  pullRequests.forEach(pr => { pr.undone = undone.has(pr.id); });
+  const mergedPrs = new Set(pullRequests.filter(pr => pr.status === 'merged').map(pr => pr.id));
   res.status(status).render('admin-team', {
     user: req.user, ...data, roles: team.ROLES,
     students: await team.studentsForProject(data.project.id),
-    pullRequests: await team.listPullRequests(data.project.id),
+    pullRequests,
+    undoable: new Set([...mergedPrs].filter(prId => !undone.has(prId))),
+    tasks: await team.listTasks(data.project.id, req.user),
+    taskLimits: { title: team.MAX_TASK_TITLE, notes: team.MAX_TASK_NOTES },
+    assignable: await team.assignableMembers(data.project.id),
+    teammateView: team.teammateViewOn(data.project.settings || {}),
     prStatusText: team.PR_STATUS_TEXT,
     message: MESSAGES[req.query.msg] || null, error,
   });
@@ -103,6 +114,19 @@ router.post('/:id/members/:userId/remove', memberAction(
   (projectId, req) => team.removeMember({ projectId, userId: id(req.params.userId), actorId: req.user.id }),
   'removed'
 ));
+
+// Milestone 7: "Teammates can view each other's branches" (settings.teammate_view).
+router.post('/:id/settings', async (req, res, next) => {
+  const projectId = id(req.params.id);
+  if (!projectId) return res.status(404).send('Team project not found');
+  try {
+    await team.setTeammateView({ projectId, on: (req.body || {}).teammate_view === 'on', actorId: req.user.id });
+    res.redirect(`/admin/teams/${projectId}?msg=settings#settings`);
+  } catch (err) {
+    if (!(err instanceof team.TeamError)) return next(err);
+    res.status(404).send(err.message);
+  }
+});
 
 router.get('/:id/branches/:branchId', async (req, res, next) => {
   try {

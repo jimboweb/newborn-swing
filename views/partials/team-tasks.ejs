@@ -1,0 +1,149 @@
+<%#
+  The task board (milestone 7, briefs/newborn-swing-brief-milestone-7-tasks-undo.md
+  section 2), shared by the team home and the teacher's project page.
+  Expects: project, tasks ({ todo, claimed, done }, each task with .can),
+  taskLimits, canAddTasks, isTeacherBoard, assignable (members, teacher only).
+  Every title and note is printed with EJS's escaping tag, as text. The buttons are
+  only shown when allowed; the server checks every action again.
+%>
+<style>
+  .task-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; align-items: start; }
+  .task-col h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: #666; margin-bottom: 0.4rem; }
+  .task-col h3 .n { color: #999; font-weight: 400; }
+  .task-card { background: #fff; border: 1px solid #e2e2e2; border-radius: 5px; padding: 0.55rem 0.7rem; margin-bottom: 0.5rem; font-size: 0.88rem; }
+  .task-card.mine { border-left: 4px solid #2980b9; }
+  .task-title { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .task-notes { white-space: pre-wrap; overflow-wrap: anywhere; color: #444; margin-top: 0.25rem; font-size: 0.84rem; }
+  .task-meta { color: #777; font-size: 0.8rem; margin-top: 0.3rem; }
+  .task-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.45rem; align-items: center; }
+  .task-actions select { font-size: 0.8rem; padding: 0.15rem; }
+  .task-edit, .task-add { display: grid; gap: 0.35rem; margin-top: 0.4rem; }
+  .task-edit[hidden] { display: none; }
+  .task-edit input, .task-edit textarea, .task-add input, .task-add textarea { font: inherit; font-size: 0.85rem; padding: 0.3rem 0.45rem; border: 1px solid #ccc; border-radius: 4px; width: 100%; }
+  .task-edit textarea, .task-add textarea { min-height: 54px; resize: vertical; }
+  .task-add { max-width: 640px; margin: 0 0 1rem; }
+  .task-status { font-size: 0.85rem; min-height: 1.2em; }
+  .task-status.error { color: #c0392b; }
+  .task-empty { color: #999; font-size: 0.85rem; }
+</style>
+
+<div class="panel" id="task-board" data-project="<%= project.id %>">
+  <% if (canAddTasks) { %>
+    <form class="task-add" id="task-add-form">
+      <input name="title" maxlength="<%= taskLimits.title %>" placeholder="New task: what needs doing?" aria-label="Task title" required>
+      <textarea name="notes" maxlength="<%= taskLimits.notes %>" placeholder="Notes (optional)" aria-label="Task notes"></textarea>
+      <div><button type="submit" class="btn btn-primary btn-small">Add task</button></div>
+    </form>
+  <% } %>
+  <div class="task-status" id="task-status" aria-live="polite"></div>
+
+  <div class="task-board">
+    <% [['todo', 'Open'], ['claimed', 'Claimed'], ['done', 'Done']].forEach(([key, label]) => { const list = tasks[key] || []; %>
+      <div class="task-col">
+        <h3><%= label %> <span class="n">(<%= list.length %>)</span></h3>
+        <% if (!list.length) { %><p class="task-empty">None.</p><% } %>
+        <% list.forEach(t => { const can = t.can || {}; %>
+          <div class="task-card<%= t.mine ? ' mine' : '' %>" data-task="<%= t.id %>">
+            <div class="task-title"><%= t.title %></div>
+            <% if (t.notes) { %><div class="task-notes"><%= t.notes %></div><% } %>
+            <div class="task-meta">
+              <% if (t.status === 'claimed') { %>Claimed by <strong><%= t.mine ? 'you' : (t.owner_name || 'someone') %></strong><% } %>
+              <% if (t.status === 'done') { %>Done<% if (t.owner_name) { %> · by <strong><%= t.mine ? 'you' : t.owner_name %></strong><% } %><% } %>
+              <% if (t.pr_id) { %>
+                · <a href="/team/<%= project.id %>/pr/<%= t.pr_id %>"><%= t.status === 'done' ? 'finished by' : 'linked to' %> pull request #<%= t.pr_id %></a>
+              <% } %>
+            </div>
+            <div class="task-actions">
+              <% if (can.claim) { %><button type="button" class="btn btn-secondary btn-small" data-action="claim">Claim</button><% } %>
+              <% if (can.done) { %><button type="button" class="btn btn-secondary btn-small" data-action="done">Mark done</button><% } %>
+              <% if (can.unclaim) { %><button type="button" class="btn btn-link btn-small" data-action="unclaim">Unclaim</button><% } %>
+              <% if (can.reopen) { %><button type="button" class="btn btn-secondary btn-small" data-action="reopen">Reopen</button><% } %>
+              <% if (can.assign && isTeacherBoard && assignable.length) { %>
+                <select aria-label="Assign to" data-assign>
+                  <option value="">Assign to…</option>
+                  <% assignable.forEach(m => { %><option value="<%= m.id %>"><%= m.name %></option><% }) %>
+                </select>
+              <% } %>
+              <% if (can.edit) { %><button type="button" class="btn btn-link btn-small" data-action="edit">Edit</button><% } %>
+              <% if (can.delete) { %><button type="button" class="btn btn-link btn-small" data-action="delete" style="color:#c0392b">Delete</button><% } %>
+            </div>
+            <% if (can.edit) { %>
+              <form class="task-edit" hidden>
+                <input name="title" maxlength="<%= taskLimits.title %>" value="<%= t.title %>" aria-label="Task title" required>
+                <textarea name="notes" maxlength="<%= taskLimits.notes %>" aria-label="Task notes"><%= t.notes %></textarea>
+                <div><button type="submit" class="btn btn-primary btn-small">Save</button>
+                  <button type="button" class="btn btn-link btn-small" data-action="cancel-edit">Cancel</button></div>
+              </form>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+    <% }) %>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var board = document.getElementById('task-board');
+    if (!board) return;
+    var base = '/team/' + board.dataset.project + '/tasks';
+    var statusEl = document.getElementById('task-status');
+    function status(text, isError) {
+      statusEl.textContent = text || '';
+      statusEl.className = 'task-status' + (isError ? ' error' : '');
+    }
+    function send(method, url, body) {
+      status('Saving…');
+      return fetch(url, {
+        method: method,
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (res.ok) { location.reload(); return; }
+          status(data.error || 'Something went wrong. Try again.', true);
+        });
+      }).catch(function () { status('Could not reach the server. Try again.', true); });
+    }
+
+    var addForm = document.getElementById('task-add-form');
+    if (addForm) addForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var title = addForm.elements.title.value.trim();
+      if (!title) { status('Give the task a title.', true); return; }
+      send('POST', base, { title: title, notes: addForm.elements.notes.value });
+    });
+
+    board.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-action]');
+      if (!b) return;
+      var card = b.closest('.task-card');
+      var id = card.dataset.task;
+      var action = b.dataset.action;
+      var edit = card.querySelector('.task-edit');
+      if (action === 'edit') { edit.hidden = false; edit.elements.title.focus(); return; }
+      if (action === 'cancel-edit') { edit.hidden = true; return; }
+      if (action === 'delete') {
+        if (!confirm('Delete this task? This can\'t be undone.')) return;
+        send('DELETE', base + '/' + id);
+        return;
+      }
+      send('POST', base + '/' + id + '/' + action);
+    });
+
+    board.addEventListener('submit', function (e) {
+      var form = e.target.closest('.task-edit');
+      if (!form) return;
+      e.preventDefault();
+      var id = form.closest('.task-card').dataset.task;
+      send('PATCH', base + '/' + id, { title: form.elements.title.value, notes: form.elements.notes.value });
+    });
+
+    board.addEventListener('change', function (e) {
+      var sel = e.target.closest('select[data-assign]');
+      if (!sel || !sel.value) return;
+      var id = sel.closest('.task-card').dataset.task;
+      send('POST', base + '/' + id + '/assign', { userId: Number(sel.value) });
+    });
+  })();
+</script>

@@ -10,7 +10,15 @@
 // lib/team/review.js on every request.
 //
 // Branch routes have no branch id in them: they always act on the caller's
-// own branch, so another student's branch can't be reached from here.
+// own branch, so another student's branch can't be changed from here.
+//
+// Milestone 7 adds:
+// - the task board (/team/:id/tasks...), open to members and the teacher,
+//   with each action's permission checked in lib/team/tasks.js;
+// - undo of a merged pull request (/team/:id/pr/:prId/undo), teacher only;
+// - a read-only view of a teammate's branch (/team/:id/members/:userId/branch),
+//   allowed by lib/team/view.js: the teacher, reviewers, or every current
+//   member when the teacher turns the setting on. Unknown or not allowed: 404.
 const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
@@ -30,6 +38,7 @@ function apiError(res, err, next) {
     if (err.code === 'stale') return res.status(409).json({ error: err.message, reload: true });
     if (err.code === 'needs_pull') return res.status(409).json({ error: err.message, needsPull: true });
     if (err.code === 'restart') return res.status(409).json({ error: err.message, restart: true });
+    if (err.code === 'undo_conflict') return res.status(409).json({ error: err.message, conflicts: err.paths || [] });
     if (err.code === 'conflict') return res.status(409).json({ error: err.message });
     return res.status(400).json({ error: err.message });
   }
@@ -77,6 +86,10 @@ router.get('/:id', memberOnly, async (req, res, next) => {
   try {
     const ctx = req.team;
     const home = await team.teamHome(ctx);
+    const settings = await team.projectSettings(ctx.project.id);
+    const pullRequests = await team.teamPullRequests(ctx);
+    const undone = await team.undonePrIds(ctx.project.id);
+    pullRequests.forEach(p => { p.undone = undone.has(p.id); });
     res.render('team-home', {
       user: req.user,
       project: ctx.project,
@@ -84,8 +97,13 @@ router.get('/:id', memberOnly, async (req, res, next) => {
       readOnlyText: ctx.readOnlyReason ? team.READ_ONLY_TEXT[ctx.readOnlyReason] : null,
       ...home,
       myPr: await team.studentPrView(ctx, home.pr),
-      pullRequests: await team.teamPullRequests(ctx),
+      pullRequests,
       canReview: team.canSeeQueue(req.access),
+      // Milestone 7: the task board and View branch links.
+      tasks: await team.listTasks(ctx.project.id, req.user),
+      taskLimits: { title: team.MAX_TASK_TITLE, notes: team.MAX_TASK_NOTES },
+      canAddTasks: !ctx.removed,
+      canViewBranches: team.canViewTeammates(req.access, settings),
       prStatusText: team.PR_STATUS_TEXT,
       mainFilesJson: inlineJson(home.mainFiles),
     });
@@ -187,15 +205,19 @@ router.post('/:id/branch/pull/resolve', memberOnly, async (req, res, next) => {
 router.get('/:id/branch/changes', memberOnly, async (req, res, next) => {
   try {
     const { changes } = await team.branchChanges(req.team);
-    res.json({ changes });
+    // The caller's claimed tasks, for "This finishes task:" (milestone 7).
+    const latest = await team.latestPullRequest(req.team.branch && req.team.branch.id);
+    const tasks = await team.myClaimedTasks(req.team.project.id, req.user.id, latest && latest.id);
+    res.json({ changes, tasks });
   } catch (err) { apiError(res, err, next); }
 });
 
 // POST /team/:id/branch/propose { message }
 router.post('/:id/branch/propose', memberOnly, async (req, res, next) => {
   try {
+    const body = req.body || {};
     const { pr, headFiles } = await team.propose({
-      projectId: req.team.project.id, userId: req.user.id, message: (req.body || {}).message,
+      projectId: req.team.project.id, userId: req.user.id, message: body.message, taskId: body.taskId,
     });
     res.json({ pr: await team.studentPrView(req.team, pr), headFiles });
   } catch (err) { apiError(res, err, next); }
@@ -230,7 +252,10 @@ router.get('/:id/pr/:prId', async (req, res, next) => {
     const id = prId(req);
     const page = id && await team.pullRequestPage(req.access, id);
     if (!page) return res.status(404).send('Pull request not found');
+    const undone = await team.isUndone(req.access.project.id, page.pr.id);
     res.render('team-pr', {
+      undone,
+      canUndo: !team.undoBlock(req.access, page.pr, undone),
       user: req.user, project: req.access.project, isTeacher: req.access.isTeacher, back: backLink(req),
       canSeeQueue: team.canSeeQueue(req.access),
       ...page,
@@ -285,6 +310,99 @@ router.post('/:id/pr/:prId/reopen', async (req, res, next) => {
     await team.reopen({ projectId: req.access.project.id, prId: prId(req), user: req.user, comment: (req.body || {}).comment });
     res.json({ ok: true });
   } catch (err) { apiError(res, err, next); }
+});
+
+// ── Undo (milestone 7, teacher only) ──
+
+// GET /team/:id/pr/:prId/undo: what undoing would change in main now, for
+// the confirmation dialog: { mainHead, conflicts, changes }. Writes nothing.
+router.get('/:id/pr/:prId/undo', async (req, res, next) => {
+  try {
+    res.json(await team.undoPreview({ projectId: req.access.project.id, prId: prId(req), user: req.user }));
+  } catch (err) { apiError(res, err, next); }
+});
+
+// POST /team/:id/pr/:prId/undo { mainHead }
+router.post('/:id/pr/:prId/undo', async (req, res, next) => {
+  try {
+    const result = await team.undoPullRequest({
+      projectId: req.access.project.id, prId: prId(req), user: req.user, mainHeadSeen: (req.body || {}).mainHead,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) { apiError(res, err, next); }
+});
+
+// ── Task board (milestone 7) ──
+// Open to members and the teacher; every permission is checked in
+// lib/team/tasks.js. Removed members get 403 on every change.
+
+const taskId = req => {
+  const n = Number(req.params.taskId);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+const taskArgs = req => ({ projectId: req.access.project.id, taskId: taskId(req), user: req.user });
+
+router.post('/:id/tasks', async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const task = await team.addTask({ projectId: req.access.project.id, user: req.user, title: body.title, notes: body.notes });
+    res.json({ ok: true, id: task.id });
+  } catch (err) { apiError(res, err, next); }
+});
+
+router.patch('/:id/tasks/:taskId', async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    await team.editTask({ ...taskArgs(req), title: body.title, notes: body.notes });
+    res.json({ ok: true });
+  } catch (err) { apiError(res, err, next); }
+});
+
+router.post('/:id/tasks/:taskId/assign', async (req, res, next) => {
+  try {
+    await team.assignTask({ ...taskArgs(req), assigneeId: (req.body || {}).userId });
+    res.json({ ok: true });
+  } catch (err) { apiError(res, err, next); }
+});
+
+const TASK_ACTIONS = { claim: 'claimTask', unclaim: 'unclaimTask', done: 'finishTask', reopen: 'reopenTask' };
+for (const [action, fn] of Object.entries(TASK_ACTIONS)) {
+  router.post(`/:id/tasks/:taskId/${action}`, async (req, res, next) => {
+    try {
+      await team[fn](taskArgs(req));
+      res.json({ ok: true });
+    } catch (err) { apiError(res, err, next); }
+  });
+}
+
+router.delete('/:id/tasks/:taskId', async (req, res, next) => {
+  try {
+    await team.deleteTask(taskArgs(req));
+    res.json({ ok: true });
+  } catch (err) { apiError(res, err, next); }
+});
+
+// ── Viewing a teammate's branch (milestone 7) ──
+
+// GET /team/:id/members/:userId/branch: read-only files and a sandboxed
+// preview. 404 unless the setting is on, or the caller is a reviewer or the
+// teacher (see lib/team/view.js).
+router.get('/:id/members/:userId/branch', async (req, res, next) => {
+  try {
+    const targetUserId = Number(req.params.userId);
+    if (req.team && targetUserId === req.user.id) return res.redirect(`/team/${req.access.project.id}/branch`);
+    const settings = await team.projectSettings(req.access.project.id);
+    const view = await team.teammateBranch({ access: req.access, settings, projectId: req.access.project.id, targetUserId });
+    if (!view) return res.status(404).send('Branch not found');
+    res.render('team-branch-view', {
+      user: req.user, project: req.access.project, isTeacher: req.access.isTeacher,
+      back: req.access.isTeacher
+        ? { href: `/admin/teams/${req.access.project.id}#members`, text: req.access.project.title }
+        : { href: `/team/${req.access.project.id}`, text: req.access.project.title },
+      ...view,
+      filesJson: inlineJson(view.files),
+    });
+  } catch (err) { next(err); }
 });
 
 module.exports = router;

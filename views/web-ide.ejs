@@ -569,6 +569,9 @@
     .propose-footer { border-top: 1px solid #3e3e3e; padding: 0.6rem 1rem; display: grid; gap: 0.35rem; }
     .propose-footer label { font-size: 0.85rem; font-weight: 600; }
     .propose-footer textarea { width: 100%; height: 64px; resize: vertical; background: #1e1e1e; color: #d4d4d4; border: 1px solid #3e3e3e; border-radius: 3px; padding: 0.4rem 0.5rem; font-family: inherit; font-size: 0.85rem; }
+    .propose-task { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; }
+    .propose-task[hidden] { display: none; }
+    .propose-task select { background: #1e1e1e; color: #d4d4d4; border: 1px solid #3e3e3e; border-radius: 3px; padding: 0.2rem 0.4rem; font-family: inherit; font-size: 0.85rem; max-width: 60%; }
     .propose-actions { display: flex; gap: 0.5rem; align-items: center; justify-content: flex-end; }
     .propose-actions #propose-status { margin-right: auto; font-size: 0.8rem; color: #9e9e9e; }
     .propose-actions #propose-status.error { color: #f44747; }
@@ -669,6 +672,10 @@
       <div class="propose-footer">
         <label for="propose-message">What did you change, and why?</label>
         <textarea id="propose-message" maxlength="<%= team.maxMessage %>" placeholder="At least <%= team.minMessage %> characters"></textarea>
+        <div class="propose-task" id="propose-task-row" hidden>
+          <label for="propose-task">This finishes task:</label>
+          <select id="propose-task"></select>
+        </div>
         <div class="propose-actions">
           <span id="propose-status" aria-live="polite"></span>
           <button type="button" class="hdr-btn" onclick="closePropose()">Cancel</button>
