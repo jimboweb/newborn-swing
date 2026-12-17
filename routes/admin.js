@@ -22,6 +22,11 @@ router.get('/ladder', requireTeacher, async (req, res, next) => {
       prereqMap[r.checkpoint_id].push({ id: r.req_id, code: r.req_code, title: r.req_title });
     }
     for (const cp of rows) cp.prereqs = prereqMap[cp.id] || [];
+    // How many students have progress on each card: unpublishing one warns.
+    const { rows: counts } = await pool.query(
+      'SELECT checkpoint_id, COUNT(DISTINCT student_id)::int AS n FROM progress GROUP BY checkpoint_id');
+    const countMap = Object.fromEntries(counts.map(r => [r.checkpoint_id, r.n]));
+    for (const cp of rows) cp.progress_count = countMap[cp.id] || 0;
     const branches = await ladderBranches.listBranches();
     res.render('admin-ladder', { user: req.user, checkpoints: rows, branches });
   } catch (err) { next(err); }
@@ -148,13 +153,14 @@ router.post('/ladder/new', requireTeacher, async (req, res, next) => {
     const ordinal   = parseInt(maxRows[0].max, 10) + 1;
     const depthVal  = (depth !== undefined && depth !== '') ? parseInt(depth, 10) : null;
 
+    // A new card starts as a draft: students don't see it until it's published.
     const { rows } = await client.query(
-      `INSERT INTO checkpoints (code, title, ordinal, branch, depth, tier, is_extension)
-       VALUES ($1, $2, $3, $4, $5, 1, false) RETURNING *`,
+      `INSERT INTO checkpoints (code, title, ordinal, branch, depth, tier, is_extension, published)
+       VALUES ($1, $2, $3, $4, $5, 1, false, false) RETURNING *`,
       [code, title.trim(), ordinal, b.key, depthVal]
     );
     await client.query('COMMIT');
-    res.json({ ok: true, checkpoint: { ...rows[0], prereqs: [] } });
+    res.json({ ok: true, checkpoint: { ...rows[0], prereqs: [], progress_count: 0 } });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     if (err instanceof ladderBranches.BranchError) return res.status(err.status).json({ error: err.message });
@@ -163,6 +169,20 @@ router.post('/ladder/new', requireTeacher, async (req, res, next) => {
   } finally {
     client.release();
   }
+});
+
+// Publish or unpublish a card ({ published: true | false }). Unpublishing keeps
+// students' progress on it; it comes back when the card is published again.
+router.post('/ladder/:id/publish', requireTeacher, async (req, res, next) => {
+  try {
+    const published = (req.body || {}).published;
+    if (typeof published !== 'boolean') return res.status(400).json({ error: 'published must be true or false' });
+    if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'Checkpoint not found' });
+    const { rows } = await pool.query(
+      'UPDATE checkpoints SET published = $1 WHERE id = $2 RETURNING id, code, published', [published, req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Checkpoint not found' });
+    res.json({ ok: true, checkpoint: rows[0] });
+  } catch (err) { next(err); }
 });
 
 // ── Branch management ──────────────────────────────────────────────────────
@@ -257,7 +277,7 @@ router.delete('/ladder/:id/prereqs/:prereqId', requireTeacher, async (req, res, 
 router.get('/cards/:code', requireTeacher, async (req, res, next) => {
   try {
     const { rows } = await pool.query(`
-      SELECT cp.id AS checkpoint_id, cp.code, cp.title, cp.ordinal, cp.branch,
+      SELECT cp.id AS checkpoint_id, cp.code, cp.title, cp.ordinal, cp.branch, cp.published,
              c.body_md, c.keywords, c.video_url, c.starter_json
       FROM checkpoints cp
       LEFT JOIN cards c ON c.checkpoint_id = cp.id

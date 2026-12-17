@@ -29,6 +29,11 @@
     }
     .hdr-back:hover { background: #3e3e3e; color: #d4d4d4; }
     .hdr-code { font-size: 0.75rem; font-weight: 700; color: #888; letter-spacing: 0.08em; }
+    .hdr-draft {
+      font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 10px;
+      background: #fdf3d7; color: #8a6500; border: none; cursor: pointer; white-space: nowrap;
+    }
+    .hdr-draft.live { background: #2f3b45; color: #9fb3c2; }
     .hdr-title { flex: 1; font-size: 0.9rem; color: #ccc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hdr-status { font-size: 0.78rem; min-width: 6rem; text-align: right; color: #6a9955; }
     .hdr-status.unsaved { color: #e8a04a; }
@@ -197,6 +202,8 @@
     <a href="/cards" class="hdr-back">&#8592; Cards</a>
     <span class="hdr-code"><%= cp.code %></span>
     <span class="hdr-title"><%= cp.title %></span>
+    <button class="hdr-draft<%= cp.published ? ' live' : '' %>" id="pub-btn" onclick="togglePublish()"
+      title="<%= cp.published ? 'Students can see this card. Click to hide it from them.' : 'Students can\'t see this card yet. Click to publish it.' %>"><%= cp.published ? 'Published · Unpublish' : 'Draft · Publish' %></button>
     <span class="hdr-status" id="status"></span>
     <button class="history-btn" onclick="openHistory()">History</button>
     <button class="save-btn" id="save-btn" onclick="save()">Save</button>
@@ -257,6 +264,29 @@
 
   <script src="https://cdn.jsdelivr.net/npm/marked@9/marked.min.js"></script>
   <script>
+    // Draft / published (checkpoints.published). Students never see a draft.
+    let cardPublished = <%- cp.published ? 'true' : 'false' %>;
+    async function togglePublish() {
+      const btn = document.getElementById('pub-btn');
+      if (cardPublished && !confirm("Unpublish <%= cp.code %>? Students won't see it until you publish it again. Their progress on it is kept.")) return;
+      try {
+        const res = await fetch('/admin/ladder/<%= cp.checkpoint_id %>/publish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ published: !cardPublished }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed');
+        cardPublished = data.checkpoint.published;
+        btn.classList.toggle('live', cardPublished);
+        btn.textContent = cardPublished ? 'Published · Unpublish' : 'Draft · Publish';
+        btn.title = cardPublished ? 'Students can see this card. Click to hide it from them.'
+                                  : "Students can't see this card yet. Click to publish it.";
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
     marked.use({ renderer: { html(t) { return (t.raw||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); } } });
 
     const bodyInput    = document.getElementById('body-md');

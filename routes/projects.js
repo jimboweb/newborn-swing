@@ -230,8 +230,8 @@ router.post('/try/:cardCode', requireAuth, async (req, res, next) => {
     const cardResult = await pool.query(
       `SELECT c.starter_json, cp.code FROM cards c
        JOIN checkpoints cp ON cp.id = c.checkpoint_id
-       WHERE UPPER(cp.code) = UPPER($1)`,
-      [req.params.cardCode]
+       WHERE UPPER(cp.code) = UPPER($1) AND (cp.published OR $2)`,
+      [req.params.cardCode, req.user.role === 'teacher']
     );
     if (!cardResult.rows.length) return res.status(404).json({ error: 'Card not found' });
 

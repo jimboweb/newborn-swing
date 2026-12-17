@@ -90,7 +90,13 @@ async function createBranch(code, name, description = '') {
 }
 async function addCard(branch, title, depth = 1) {
   const r = await call('POST', '/admin/ladder/new', { as: 'teacher', json: { branch, title, depth } });
-  if (r.status === 200) made.checkpoints.push(r.body.checkpoint.id);
+  if (r.status === 200) {
+    made.checkpoints.push(r.body.checkpoint.id);
+    // New cards start as drafts; these tests are about what students see.
+    const p = await call('POST', `/admin/ladder/${r.body.checkpoint.id}/publish`, { as: 'teacher', json: { published: true } });
+    assert.equal(p.status, 200);
+    r.body.checkpoint.published = true;
+  }
   return r;
 }
 const branchRow = async key => (await pool.query('SELECT * FROM ladder_branches WHERE key = $1', [key])).rows[0];

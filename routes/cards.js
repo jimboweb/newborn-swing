@@ -4,16 +4,23 @@ const pool = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { listBranches } = require('../lib/ladderBranches');
 
+// Draft cards (checkpoints.published = false) are for the teacher only: a
+// student never gets one from these routes, and never sees one listed under
+// another card's "Needs … first".
+const seesDrafts = user => user.role === 'teacher';
+
 router.get('/', requireAuth, async (req, res, next) => {
   try {
+    const drafts = seesDrafts(req.user);
     const { rows } = await pool.query(`
-      SELECT cp.id, cp.code, cp.title, cp.ordinal, cp.branch, cp.depth,
+      SELECT cp.id, cp.code, cp.title, cp.ordinal, cp.branch, cp.depth, cp.published,
              c.id        AS card_id,
              c.keywords
       FROM checkpoints cp
       LEFT JOIN cards c ON c.checkpoint_id = cp.id
+      WHERE cp.published OR $1
       ORDER BY cp.ordinal
-    `);
+    `, [drafts]);
 
     // Attach prereq codes to each checkpoint
     const prereqRows = await pool.query(`
@@ -21,7 +28,8 @@ router.get('/', requireAuth, async (req, res, next) => {
       FROM checkpoint_prereqs pr
       JOIN checkpoints cp  ON cp.id  = pr.checkpoint_id
       JOIN checkpoints rcp ON rcp.id = pr.requires_checkpoint_id
-    `);
+      WHERE (cp.published AND rcp.published) OR $1
+    `, [drafts]);
     const needsMap = {};
     for (const r of prereqRows.rows) {
       if (!needsMap[r.code]) needsMap[r.code] = [];
@@ -52,12 +60,12 @@ router.get('/', requireAuth, async (req, res, next) => {
 router.get('/data/:code', requireAuth, async (req, res, next) => {
   try {
     const { rows } = await pool.query(`
-      SELECT cp.code, cp.title, cp.tier, cp.ordinal,
+      SELECT cp.code, cp.title, cp.tier, cp.ordinal, cp.published,
              c.body_md, c.keywords, c.video_url, c.starter_json
       FROM checkpoints cp
       LEFT JOIN cards c ON c.checkpoint_id = cp.id
-      WHERE UPPER(cp.code) = UPPER($1)
-    `, [req.params.code]);
+      WHERE UPPER(cp.code) = UPPER($1) AND (cp.published OR $2)
+    `, [req.params.code, seesDrafts(req.user)]);
 
     if (!rows.length) return res.status(404).json({ error: 'Not found' });
     res.json(rows[0]);

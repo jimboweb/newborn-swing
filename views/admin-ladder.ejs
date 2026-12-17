@@ -116,6 +116,18 @@
     }
     .del-btn:hover { background: #fde8e8; }
 
+    /* Draft cards (not published): students don't see them. */
+    .cp-row.draft { background: #fffaf0; border-style: dashed; border-color: #e0c48a; }
+    .pub-btn {
+      font-size: 0.72rem; padding: 0.2rem 0.5rem; border-radius: 4px; white-space: nowrap; flex-shrink: 0;
+      cursor: pointer; border: 1px solid #ccc; background: #fff; color: #777;
+    }
+    .pub-btn:hover { background: #f3f3f3; color: #333; }
+    .pub-btn.is-draft { border-color: #d4a017; background: #fdf3d7; color: #8a6500; font-weight: 600; }
+    .pub-btn.is-draft:hover { background: #f9e7b3; }
+    .draft-warn { font-size: 0.72rem; color: #b9770e; flex-shrink: 0; cursor: help; }
+    .draft-warn[hidden] { display: none; }
+
     .status-dot {
       width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: transparent;
     }
@@ -201,7 +213,7 @@
 
   <div class="page">
     <div class="page-title">Ladder Editor</div>
-    <div class="page-sub">Edit titles, reorder with arrows, set depth, move between branches, and manage prerequisites. Changes save automatically. Add a branch at the bottom of the page.</div>
+    <div class="page-sub">Edit titles, reorder with arrows, set depth, move between branches, and manage prerequisites. Changes save automatically. New cards start as <strong>drafts</strong> that students can't see: click Publish when a card is ready. Add a branch at the bottom of the page.</div>
 
     <%
       // Branches come from ladder_branches: trunk first, then the teacher's order.
@@ -231,7 +243,11 @@
         const prereqLabel = prereqCount ? `Prereqs (${prereqCount})` : 'Prereqs';
         const prereqClass = prereqCount ? 'prereq-btn has-prereqs' : 'prereq-btn';
 
-        return `<div class="cp-row" id="row-${cp.id}" data-id="${cp.id}" data-branch="${cp.branch}" data-title="${titleAttr}" data-prereqs="${prereqsAttr}">
+        const pubBtn = cp.published
+          ? `<button class="pub-btn" onclick="togglePublish(${cp.id})" title="Students can see this card. Click to hide it from them.">Unpublish</button>`
+          : `<button class="pub-btn is-draft" onclick="togglePublish(${cp.id})" title="Draft: students can't see this card. Click to publish it.">Draft · Publish</button>`;
+
+        return `<div class="cp-row${cp.published ? '' : ' draft'}" id="row-${cp.id}" data-id="${cp.id}" data-branch="${cp.branch}" data-title="${titleAttr}" data-prereqs="${prereqsAttr}" data-progress="${cp.progress_count || 0}">
           <div class="reorder-btns">
             <button class="reorder-btn" onclick="moveUp(this)"${i===0?' disabled':''}>▲</button>
             <button class="reorder-btn" onclick="moveDown(this)"${i===total-1?' disabled':''}>▼</button>
@@ -241,6 +257,8 @@
           ${depthSel}
           <select class="branch-select" onchange="moveBranch(this,${cp.id})">${branchOpts}</select>
           <button class="${prereqClass}" onclick="openPrereqModal(${cp.id})">${prereqLabel}</button>
+          <span class="draft-warn" hidden>⚠ needs a draft</span>
+          ${pubBtn}
           <button class="del-btn" onclick="deleteCheckpoint(${cp.id})">✕</button>
           <span class="status-dot" id="dot-${cp.id}"></span>
         </div>`;
@@ -323,7 +341,7 @@
   </dialog>
 
   <script>
-    const allCheckpoints = <%- JSON.stringify(checkpoints.map(cp => ({ id: cp.id, code: cp.code, title: cp.title }))) %>;
+    const allCheckpoints = <%- JSON.stringify(checkpoints.map(cp => ({ id: cp.id, code: cp.code, title: cp.title, published: cp.published }))).replace(/</g, '\\u003c') %>;
 
     const allBranches = <%- JSON.stringify(branches.map(b => ({ key: b.key, name: b.name }))).replace(/</g, '\\u003c') %>;
 
@@ -487,7 +505,7 @@
       const branchOpts = allBranches.map(b =>
         `<option value="${escHtml(b.key)}"${b.key===branch?' selected':''}>${escHtml(b.name)}</option>`
       ).join('');
-      return `<div class="cp-row" id="row-${cp.id}" data-id="${cp.id}" data-branch="${branch}" data-title="${titleE}" data-prereqs="[]">
+      return `<div class="cp-row draft" id="row-${cp.id}" data-id="${cp.id}" data-branch="${branch}" data-title="${titleE}" data-prereqs="[]" data-progress="0">
         <div class="reorder-btns">
           <button class="reorder-btn" onclick="moveUp(this)">▲</button>
           <button class="reorder-btn" onclick="moveDown(this)" disabled>▼</button>
@@ -497,6 +515,8 @@
         ${depthSel}
         <select class="branch-select" onchange="moveBranch(this,${cp.id})">${branchOpts}</select>
         <button class="prereq-btn" onclick="openPrereqModal(${cp.id})">Prereqs</button>
+        <span class="draft-warn" hidden>⚠ needs a draft</span>
+        <button class="pub-btn is-draft" onclick="togglePublish(${cp.id})" title="Draft: students can't see this card. Click to publish it.">Draft · Publish</button>
         <button class="del-btn" onclick="deleteCheckpoint(${cp.id})">✕</button>
         <span class="status-dot" id="dot-${cp.id}"></span>
       </div>`;
@@ -529,6 +549,7 @@
         const cp = data.checkpoint;
         const list = document.getElementById(`list-${branch}`);
         list.insertAdjacentHTML('beforeend', buildRow(cp, branch));
+        allCheckpoints.push({ id: cp.id, code: cp.code, title: cp.title, published: false });
         refreshArrows(list);
         titleInput.value = '';
       } catch (err) {
@@ -537,6 +558,58 @@
         btn.disabled = false;
       }
     }
+
+    // ── Publish / unpublish ──
+
+    async function togglePublish(id) {
+      const row = document.getElementById(`row-${id}`);
+      const entry = allCheckpoints.find(cp => cp.id === id);
+      const code = row.querySelector('.cp-code').value.trim();
+      const publish = row.classList.contains('draft');
+      if (!publish) {
+        const n = parseInt(row.dataset.progress || '0', 10);
+        const who = n ? ` ${n} student${n === 1 ? ' has' : 's have'} progress on it; that's kept and comes back if you publish it again.` : '';
+        if (!confirm(`Unpublish ${code}? Students won't see it until you publish it again.${who}`)) return;
+      }
+      try {
+        const res = await fetch(`/admin/ladder/${id}/publish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ published: publish }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed');
+        if (entry) entry.published = publish;
+        row.classList.toggle('draft', !publish);
+        const btn = row.querySelector('.pub-btn');
+        btn.classList.toggle('is-draft', !publish);
+        btn.textContent = publish ? 'Unpublish' : 'Draft · Publish';
+        btn.title = publish ? 'Students can see this card. Click to hide it from them.'
+                            : "Draft: students can't see this card. Click to publish it.";
+        refreshDraftWarnings();
+        flashDot(id, true);
+      } catch (err) {
+        alert(err.message);
+        flashDot(id, false);
+      }
+    }
+
+    // A published card that needs a draft card: students won't see that
+    // prerequisite under "Needs … first" until the draft is published.
+    function refreshDraftWarnings() {
+      const draftIds = new Set(allCheckpoints.filter(cp => !cp.published).map(cp => cp.id));
+      document.querySelectorAll('.cp-row').forEach(row => {
+        const warn = row.querySelector('.draft-warn');
+        if (!warn) return;
+        const drafts = row.classList.contains('draft') ? []
+          : JSON.parse(row.dataset.prereqs || '[]').filter(pr => draftIds.has(pr.id));
+        warn.hidden = !drafts.length;
+        warn.title = drafts.length
+          ? `This card needs ${drafts.map(pr => pr.code).join(', ')}, which ${drafts.length === 1 ? 'is a draft' : 'are drafts'}. Students won't see ${drafts.length === 1 ? 'it' : 'them'} under "Needs … first" until published.`
+          : '';
+      });
+    }
+    refreshDraftWarnings();
 
     // ── Delete checkpoint ──
 
@@ -663,7 +736,8 @@
       for (const pr of modalPrereqs) {
         const tag = document.createElement('span');
         tag.className = 'prereq-tag';
-        tag.innerHTML = `${escHtml(pr.code)} — ${escHtml(pr.title)} <button onclick="removePrereq(${pr.id})">×</button>`;
+        const isDraft = allCheckpoints.some(cp => cp.id === pr.id && !cp.published);
+        tag.innerHTML = `${escHtml(pr.code)} — ${escHtml(pr.title)}${isDraft ? ' (draft)' : ''} <button onclick="removePrereq(${pr.id})">×</button>`;
         container.appendChild(tag);
       }
     }
@@ -677,7 +751,7 @@
         if (existingIds.has(cp.id)) continue;
         const opt = document.createElement('option');
         opt.value = cp.id;
-        opt.textContent = `${cp.code} — ${cp.title}`;
+        opt.textContent = `${cp.code} — ${cp.title}${cp.published ? '' : ' (draft)'}`;
         sel.appendChild(opt);
       }
     }
@@ -694,6 +768,7 @@
         btn.textContent = 'Prereqs';
         btn.classList.remove('has-prereqs');
       }
+      refreshDraftWarnings();
     }
 
     async function addPrereq() {

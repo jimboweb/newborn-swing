@@ -14,7 +14,8 @@ router.patch('/:code', requireAuth, async (req, res, next) => {
     return res.status(400).json({ error: 'Invalid state' });
 
   try {
-    const cp = await pool.query('SELECT id FROM checkpoints WHERE UPPER(code) = UPPER($1)', [req.params.code]);
+    // A draft card isn't there for students (checkpoints.published).
+    const cp = await pool.query('SELECT id FROM checkpoints WHERE UPPER(code) = UPPER($1) AND published', [req.params.code]);
     if (!cp.rows.length) return res.status(404).json({ error: 'Checkpoint not found' });
     const checkpointId = cp.rows[0].id;
 
